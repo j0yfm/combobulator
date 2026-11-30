@@ -1,0 +1,272 @@
+# DSP_NOTES
+
+These are the planned algorithms for every module and shared system. Each section is updated from **planned** to **implemented** with measured behaviour as milestones land. Reference: the Module-by-Module Technical Reference ("Ref").
+
+Status: **Implemented:** shared blocks (§1), audio safety (§14), Test Signal (§16), **Gen oscillator core (§2, M1B)**, **Gain (§7, M1B)**. Sections §3–§6 and §8–§12 are still **planned**.
+
+---
+
+## 1. Shared building blocks (`src/audio/dsp/`)
+
+| Block | Algorithm | Notes |
+|---|---|---|
+| PRNG ✅ M1A | xoshiro128** (32-bit state × 4), seeded with splitmix32 (`src/audio/dsp/prng.ts`) | deterministic, fast, no allocation. Per-instance seeds = `hash(patchSeed, moduleId, connectionId, lane)` |
+| Gaussian | Box–Muller with a cached second value | used by Agitation distributions |
+| Smoothers ✅ M1A | linear ramp; one-pole `y = t + (y−t)·e^(−n/(τ·fs))` (in log2 space for octave-domain parameters); slew limiter (`src/audio/runtime/ModuleParams.ts`) | per-parameter (ARCHITECTURE §4.3) |
+| DC blocker ✅ M1A | `y[n] = x[n] − x[n−1] + R·y[n−1]`, R = 1 − 2π·5/fs; state flushed of denormals and non-finite values (`src/audio/dsp/protection.ts`) | output stage; Gen output; Time and Comb feedback loops |
+| Saturator | `tanh` via a rational approximation (Padé 7/6), clamped | feedback paths, feedback edges |
+| Interpolation | linear; 4-point 3rd-order Hermite; optional 6-point Lagrange for Play's high-quality mode | delay reads, sample playback |
+| Biquad / SVF | TPT state-variable filter (Zavalishin) | stable under fast modulation, unlike direct-form biquads. Used in Time feedback filtering and Comb damping |
+| FFT | iterative radix-2 complex FFT; real-FFT packing (N/2 complex); precomputed twiddles and bit-reverse tables per size | sizes 64–16384. Allocated in `configure()` |
+| Windows | Hann, Hamming, Blackman, Blackman–Harris, sqrt-Hann | precomputed tables |
+| Peak/RMS ✅ M1A | per-lane max |x| and mean x² over each telemetry window (≈33 ms), read and cleared per report. Peak hold and decay are done in the UI | meters |
+
+All blocks are allocation-free after construction and are unit-tested in Node.
+
+---
+
+## 2. Gen [Ref §2]: oscillator core ✅ M1B (FM/AM/ratio/randomise: M2)
+
+**As implemented (M1B)**
+- **Components:** 1–16 (config, default 8), one shared routine over flat per-component state.
+- **Band-limiting:** saw and square/pulse use PolyBLEP (2-sample); triangle uses PolyBLAMP at both corners, scaled by the slope change × dt (8·dt). Measured alias-to-harmonic power ratios (Blackman–Harris analysis, 16k FFT, 48 kHz):
+
+  | f0 | saw naive → BLEP | square naive → BLEP | triangle naive → BLAMP |
+  |---|---|---|---|
+  | 997 Hz | −16.0 → −32.4 dB | −17.7 → −33.6 | −49.3 → −52.9 |
+  | 2011 Hz | −12.5 → −27.5 | −14.6 → −30.8 | −40.3 → −43.7 |
+  | 4567 Hz | −9.1 → −25.9 | −11.4 → −32.1 | −31.4 → −32.8 |
+  | 7919 Hz | −6.8 → −26.6 | −9.6 → −39.3 | −26.4 → −25.3 |
+
+  BLEP gives 15–30 dB on saw and square. The 2-point BLAMP gives about 3 dB on triangle, neutral at the top. A 4-point BLAMP (Esqueda et al.) is a recorded refinement.
+- **Pulse DC removal:** the pulse output subtracts its exact mean (2·pw − 1), so every width has zero DC (tested 0.1, 0.5, 0.85).
+- **Near Nyquist:** periodic waveforms fade linearly between 0.42·fs and 0.49·fs and are silent at or above fs/2. Noise is unaffected.
+- **Noise:** white uses a xoshiro128** stream per component (seeded from module seed ⊕ component index), so it's reproducible across reloads. Pink uses Paul Kellet's filter (measured ≈ 9 dB over 3 octaves).
+- **Enable gate:** 5 ms linear gate per component. **Waveform switch:** 5 ms crossfade between the old and new shape.
+- **Phase offset:** an audio-rate parameter added to the read phase (`t = frac(phase + offset/360)`). Moving it continuously is phase modulation; it wraps.
+- **Distribution:** lanes laid out linearly from lane 0 (position 0) to lane N−1 (position 1), with an equal-power crossfade between neighbours (−3 dB centre at N = 2). *Change from the plan:* linear layout instead of a ring, so position 0 and 1 are distinct edges (more intuitive at 2–8 lanes); a ring mode can be added later. Spread interpolates each component's position toward `c / (C − 1)`. Lane gains are interpolated across each quantum, so position moves don't zipper.
+- **Headroom:** the target gain is `1 / Σ(active component amplitudes)` when that sum exceeds 1. Gain drops instantly (no overshoot) and recovers with a 150 ms time constant, interpolated per sample. It can be switched off, after which the output's safety clip shows the overload (tested).
+- **Generator gain:** dB, audio-rate, −60 means silence.
+
+### Original plan (kept for M2 reference)
+
+**Structure.** C components (default 8, configurable 1–32). Each component is a slot in flat Float64Array state (phase, frequency, increment, BLEP state, noise filter state, position). One shared oscillator routine handles every component; there's no class per oscillator.
+
+**Per-component parameters:** enable, solo, waveform (sine, triangle, saw, square, pulse, white, pink, fold, warp), frequency mode (absolute | ratio), frequency (log, 0.01 Hz to 0.45·fs), ratio (log, 1/64 to 64), ratio reference (enum: lower-numbered component), fine (±100 ct), amplitude (dB, −∞ to 0), phase offset (0–360°), pulse width or shape amount, FM source (enum: none, component k, external input), FM index, AM source, AM depth, AM offset, channel position, spread.
+
+**Band-limiting**
+- saw, square, pulse: **PolyBLEP** corrections at discontinuities (2-sample residual). Cheap, with roughly −40 to −60 dB aliasing suppression over the useful range.
+- triangle: a leaky-integrated BLEP square (or PolyBLAMP), normalised by frequency.
+- sine: a phase accumulator in double precision with `Math.sin` (fast enough at C ≤ 32; a 4096-point table with linear interpolation is the fallback if profiling demands it).
+- above about 0.45·fs, periodic waveforms fade to silence (or to a sine for sine only) to avoid aliasing junk.
+- **fold** (original shaping): a sine driven through a triangle-wave folder with a fold-amount parameter. This is a phase-distortion style folder, not an unbounded polynomial, so aliasing grows with the fold amount. That's documented and audible, and kept intentionally.
+- **warp:** phase distortion of a sine (piecewise-linear phase remap by the shape amount).
+
+**Noise:** white = PRNG uniform (−1..1) per sample, per component seed. Pink = Paul Kellet's refined 7-pole filter on white.
+
+**Frequency resolution:** `f_k = (mode = absolute) ? f_abs : f_ref·ratio`, then `· 2^(fine/1200)`, then `· 2^(modulation in octaves)`, then clamped to (0, 0.49·fs]. References are resolved in component order. Because a reference must be lower-numbered, it's a single pass with no cycles.
+
+**FM (audio rate):** linear through-zero FM: `inc = (f_k + I·f_mod·m[n]) / fs`, where m is the modulator component's output (from the *previous sample* when the source has a higher index, otherwise the current sample) or the external FM input. Negative frequencies run the phase backwards (through-zero). The index is modulatable at audio rate. The phase modulation option adds `β·m[n]` to the read phase instead.
+
+**AM:** `y = x·(offset + depth·m[n])`. With offset 0 this is ring modulation.
+
+**Mixing and level safety:** components sum into lane buses by their position (equal-power between adjacent lanes on the lane ring). Generator gain is then applied, followed by **automatic headroom**: a slow (~200 ms) gain computed from the sum of active component amplitudes, so it never exceeds about −1 dBFS before the limiter, plus a soft clip. A DC blocker runs on the output, because FM and AM can create DC.
+
+**Randomisation strategy:** chooses among "harmonic" (integer ratios), "inharmonic" (irrational ratios), "cluster" (near-unison detune) and "spread" (wide log-uniform) families, with amplitudes drawn so total power stays constant.
+
+---
+
+## 3. Play [Ref §3]
+
+**Asset model:** decoded once to planar float32 at the context rate, held in the runtime AssetTable, and shared by every instance through `attachAsset`. The UI uses precomputed peak overviews (min/max per 256/2048/16384-frame bins), computed during import.
+
+**Playback head:** double-precision position, `pos += rate` per sample, with rate signed (reverse is a negative rate). Reads use 4-point Hermite interpolation (6-point Lagrange in the high-quality option). Rate is smoothed (one-pole in log magnitude; the sign change passes through zero smoothly, which gives tape-style reversal with no discontinuity).
+
+**Discontinuity handling:** two read heads (A and B). Any jump (scrub, start-position change, loop-point move that strands the head, restart, position modulation steps) starts the new head at its target and equal-power crossfades A to B over `xfadeMs` (default 10 ms, range 0.5–100 ms).
+
+**Looping:** `[loopStart, loopEnd]` in normalised file position. At a boundary the head wraps, with a **loop crossfade**: the last `L` frames before the loop end are crossfaded with the `L` frames before the loop start, using the second head. Very short loops (down to about 2 ms) clamp L to half the loop length. Boundary changes are smoothed, and if the head ends up outside the new loop, a crossfaded jump brings it back. Emits a `loop-wrap` event.
+
+**Position modulation:** a `scan` parameter (normalised offset added to the read position, modulatable) moves the read point continuously, with Hermite interpolation. Large per-quantum jumps (more than 50 ms) automatically use the crossfade path.
+
+**Transport:** play, pause (fade out, hold position), stop (fade out, return to start), restart (crossfaded jump to start), through `module/command`.
+
+**Channel mapping:** file lanes F → engine lanes N with the module's map (duplicate, distribute or matrix). It doesn't assume stereo.
+
+**Limitation (documented):** the rate changes pitch and time together. There's no time-stretching unless a later milestone adds it.
+
+---
+
+## 4. Band [Ref §4]
+
+**STFT:** FFT size S ∈ {256, 512, 1024, 2048, 4096, 8192}, hop S/4 (75% overlap). The analysis window is user-selectable (Hann default; Blackman–Harris and others available). The synthesis window is matched so the summed squared window is constant, with a normalisation factor precomputed per window and hop. Weighted overlap-add (WOLA) reconstruction gives a perfect-reconstruction identity path (tested).
+
+**Latency:** S frames (the input FIFO fills a frame before the first output). This is reported as `latencyFrames`. The dry path inside the module is delayed by the same amount, so dry/wet mixing is coherent.
+
+**Spectral operations, in order:**
+1. **Band shaping:** B shaping bands (default 4, up to 8), each with centre (log Hz), bandwidth (octaves), gain (dB, −∞ to +24) and shape (bell ↔ flat-top ↔ notch). Together they produce a per-bin gain curve, smoothed in time to avoid zipper noise. This makes arbitrary multi-region spectral shaping possible, not just a graphic EQ.
+2. **Tilt:** dB per octave around a pivot.
+3. **Spectral gate / emphasis:** per-bin magnitude threshold with ratio (attenuate or amplify bins above or below the threshold), giving spectral thinning or emphasis.
+4. **Spectral shift (movement):** bins displaced linearly by Δ Hz (inharmonic) or scaled by a ratio (harmonic-ish), with phase-correct accumulation per bin (phase-vocoder style true-frequency estimation, so shifted partials stay stable).
+5. **Smear:** per-bin magnitude recursion `M = α·M_prev + (1−α)·M_now` (temporal spectral blur). At α → 1 it becomes a **freeze**.
+6. **Redistribution:** a magnitude-only permutation (bins swapped within a radius, deterministic per seed, interpolated over time).
+
+**Resolution change:** a new STFT instance is built in `configure()`. Old and new run in parallel for one window length, and the outputs crossfade (equal-power) after their latencies are aligned.
+
+**Visualisation:** the post-processing magnitude spectrum (log-binned to 256 points) is sent as an analysis frame at ≤ 30 Hz. The input spectrum is optional.
+
+**Cost:** about 2·(S/hop) FFTs per hop per lane. At S=2048, 48 kHz and 2 lanes this is light. At 16 lanes or S=8192 it must be measured. Lanes run independently (per-lane module).
+
+---
+
+## 5. Pitch [Ref §5]
+
+Three modes, each with real processing and honest limits:
+
+| Mode | Algorithm | Latency | Character |
+|---|---|---|---|
+| **Granular** (default) | two or more overlapping read heads on a delay line moving at `(1 − ratio)` relative speed, each windowed (Hann) over a grain of 20–200 ms. Optional jitter randomises grain start and per-grain pitch [random pitch variation] | ≈ grain length | low CPU, works at any ratio, characteristic grainy sound; quality improves with grain size |
+| **Spectral** | phase-vocoder pitch scaling (identity phase locking, Laroche–Dolson), with formant handling planned as an option | FFT size (1024–4096) | cleaner on tonal material, smeared transients |
+| **Shift (Hz)** | single-sideband frequency shifting: a Hilbert transformer (allpass-pair IIR, about 0.5° error from 20 Hz to 20 kHz) plus a complex oscillator. Shifts every partial by the same Hz amount | about 1 ms | inharmonic and non-musical [Ref §5.4]. Negative shifts allowed, and through zero |
+
+**Parameters:** transpose (semitones, −48 to +48), fine (cents), ratio (0.125–8, log; linked to transpose: changing one updates the other's display, and ratio is the stored source of truth), shift Hz (−5000 to +5000), mode, grain size or FFT size, jitter, mix, gain. Pitch modulation is summed in octaves (ModDomain `octaves`).
+
+**Limitation (documented):** granular mode produces amplitude modulation at the grain rate and phasing on tonal input. The spectral mode's quality depends on FFT size.
+
+---
+
+## 6. Time [Ref §6]
+
+**Buffers:** one circular delay line per lane. The maximum delay is configurable (default 10 s), limited by a memory budget of about 64 MB across lanes (for example 32 lanes × 10 s × 48 kHz × 4 B = 61 MB). The UI shows the effective maximum.
+
+**Taps:** T taps (default 4, up to 16; config). Each tap has time (log ms, 0.1 ms to max), level (dB), position (lane-ring position for distribution), feedback send (−1..1) and its own tap modulation.
+
+**Interpolation:** 4-point Hermite reads. Delay-time changes support two behaviours (enum):
+- **tape:** the delay time is slew-limited, giving smooth Doppler pitch shift. This is the default, and the creative option.
+- **jump:** the time is snapped, with a 2-head equal-power crossfade (no pitch artefact).
+
+**Feedback path:** Σ (tap · feedback send) → TPT SVF (mode LP/BP/HP/notch, cutoff log Hz, resonance) → optional diffusion (4 cascaded allpasses with a diffusion amount, for smearing) → DC blocker → saturating limiter (tanh, with drive set by a "character" parameter) → write head. Feedback can exceed unity (up to 1.2). The saturator bounds the loop's energy, so runaway output is impossible while dense, resonant self-oscillation stays possible [Ref §6.5]. A lane-rotate parameter routes lane i's feedback into lane (i+r) mod N (cross-channel feedback).
+
+**Output:** dry/wet, output gain. Panic clears all lines.
+
+---
+
+## 7. Gain [Ref §7] ✅ M1B
+
+**As implemented:** input gain (dB, per sample) → **width** (`x·w + mean·(1−w)`; w = 0 gives every lane the mean) → **rotate** (lane i → (i + r) mod N; changes crossfade over 8 ms) → **per-lane trim and mute** (`laneControls`, default 8; lane i uses control i mod count; gains interpolated across the quantum) → **balance** (lanes evenly on [−1, 1], g = 1 − max(0, −b·loc), interpolated across the quantum) → **output gain** (dB, per sample) → **invert** → **mix** with the untouched input. Unity settings pass audio through bit-exactly (tested to 1e-6). The level indicator is the card meter (the module's output peak per lane).
+
+### Original plan
+
+Input gain (dB), output gain (dB, −∞ to +24), per-lane gain (channel-variant group, dB), per-lane mute and invert, **balance/position** generalised to N lanes (equal-power position on the lane ring plus width, which reduces to pan or balance at N=2), and a dry/wet mix. All gains are linear-ramped per sample. The display shows dB with "−∞". Telemetry gives per-lane peak and RMS for its level indicator.
+
+---
+
+## 8. Comb [Ref §8]
+
+**Structure:** per lane, K comb lines (default 4, up to 8). Each line has a frequency (log Hz, 10 Hz to 10 kHz → delay = fs/f) on its own fractional delay line with Hermite interpolation. Lines are organised by a **frequency-relationship** control: base frequency × (harmonic series | custom ratio | spread inharmonic), with a "stretch" exponent (partial k at f·k^stretch) for metallic inharmonicity.
+
+**Resonance:** given as decay time T60 (ms to 30 s). Per-line feedback `g = 10^(−3·d / (T60·fs))`, with d the line's delay in samples, which guarantees |g| < 1. A **damping** one-pole low-pass in each loop (decay frequency dependent), a **polarity** switch (positive or negative feedback, giving odd-harmonic hollow tones) and an **allpass dispersion** stage (inharmonic stretching, like stiff strings) are added. Feedforward/feedback blend lets the module act as a notch comb or a resonator.
+
+**Stability:** |g| < 1 plus damping ≤ 1 guarantees stability. A soft saturator on line outputs handles extreme input. Delay-time modulation uses the slewed (tape) path to avoid clicks.
+
+---
+
+## 9. Viz [Ref §9]
+
+Viz is a pass-through module (audio in → audio out unchanged) with analysis taps.
+- **Waveform / oscilloscope:** decimated min/max pairs over a configurable window (10 ms to 2 s), with an optional rising-edge trigger for a stable scope.
+- **Spectrum:** 2048- or 4096-point Hann FFT, magnitude in dB, log-frequency binned to 512 points.
+- **Spectrogram:** built in the UI from spectrum frames into a scrolling canvas (an ImageData ring). The engine keeps no history.
+- **Meters:** per-lane peak, RMS and clip latch.
+- **Freeze:** a UI-side freeze of the last frames. The engine keeps running.
+
+Rates: ≤ 30 Hz frames, only while the module is visible (subscription-based).
+
+---
+
+## 10. Agitation [Ref §10]
+
+**Shared source parameters:** mode, rate (log 0.001–50 Hz), amplitude, smoothness, variability, randomness, shape, range, distribution (uniform | gaussian | bimodal | heavy-tail), seed.
+
+**Per-connection instance state:** a PRNG, the current value, target(s), velocity, a phase accumulator, a rate-walk state and an intermittency state.
+
+| Mode | Trajectory (per instance) |
+|---|---|
+| wander | Ornstein–Uhlenbeck process (mean-reverting Brownian motion). Smoothness = reversion time, rate = noise bandwidth |
+| walk | bounded random walk with reflecting boundaries, step size set by rate |
+| glide | interpolated random values: new targets at stochastic intervals (rate ± variability), approached with cubic Hermite easing (smoothness = ease fraction) |
+| noise | band-limited noise: filtered white, with cutoff set by rate. Nearly audio-rate jitter |
+| drift | 1/f-ish: sum of 4 octave-spaced OU processes. Very slow, never visibly periodic |
+| pulse-rate | the rate itself random-walks (variability = how far), driving a glide trajectory |
+| intermittent | Poisson-distributed bursts of motion separated by holds (randomness = burst probability, shape = burst length) |
+| agitate | fast, spiky jitter: heavy-tailed jumps with fast decay, for nervous micro-motion |
+
+**Distribution** shapes the target draws. **Shape** biases toward centre or extremes. **Range** limits the excursion. The output is −1..1 (bipolar native). Nothing is periodic: there's no fixed-length table and every draw comes from the PRNG stream, so the stream doesn't repeat within any practical duration (the xoshiro128** period is 2¹²⁸ − 1).
+
+**Reproducibility:** with "reproducible" on, instance seeds derive from the patch seed plus the connection seed, and the same patch gives identical trajectories after a reload or reset.
+
+---
+
+## 11. Control [Ref §11]
+
+Source parameters: macro value (0..1), minimum, maximum (the source output range), scaling curve, polarity, smoothing time. The source output is `curve(lerp(min, max, value))`. All per-destination shaping (amount, offset, curve, range, smoothing, mode) lives on the connections. Optional extensions: Web MIDI CC learn, and a pointer XY pad driving two macros.
+
+---
+
+## 12. Peak [Ref §12]
+
+**Envelope:** stages attack → hold → decay → sustain level → release (release starts on gate-off, or immediately in one-shot mode). Per-stage curve shape (log ↔ linear ↔ exp) and peak level. Times are log-mapped (0.1 ms to 60 s).
+
+**Retrigger modes:** restart (from 0), legato (from the current value, no reset), ignore-while-active, and cycle (it loops while the trigger is held).
+
+**Triggers:** `TriggerSourceRef` list: user (button or keyboard), internal clock (rate plus probability plus jitter), module events (Play loop-wrap, clip and so on), audio sidechain (envelope follower → threshold with hysteresis plus hold-off time, set by sensitivity) and modulation sources (threshold crossings, by rising, falling or both edges). Triggers are delivered as events, with no polling.
+
+**Per-connection instance:** independent envelope state plus an optional per-instance **variation** (seeded random scaling of stage times, ±%), so one Peak can drive several destinations with related but distinct contours. Per-channel connections trigger per lane when the trigger source is per-lane (audio sidechain).
+
+---
+
+## 13. Modulation mathematics
+
+See ARCHITECTURE.md §4.2 and §7.2–7.3 for the canonical formulas. Domain conversions:
+
+| ModDomain | toDomain(p) | fromDomain(d) | typical span |
+|---|---|---|---|
+| normalized | n(p) | p(n) | 1.0 |
+| octaves | log2(p) | 2^d | 4–8 octaves |
+| decibels | p (already dB) | d | 24–48 dB |
+| physical | p | d | parameter-specific (pan 2.0, phase 360°) |
+| stepped | n(p) | round(p(n)) | 1.0 |
+
+Range policy: `clamp` by default, `wrap` for phase and position, `fold` optional for creative bounce.
+
+---
+
+## 14. Audio safety ✅ M1A
+
+Output stage, per quantum, on the M hardware lanes after the N→M map:
+1. **DC blocker** (above), toggleable.
+2. **Gain chain:** master gain × mute × transport gate × structural gate × panic gate, each a linear `GainRamp` (master 20 ms, mute 10 ms, transport 30–40 ms, structural 8 ms, panic release user-set). Per-sample only while a ramp is moving, otherwise one scalar multiply.
+3. **Clip detection:** any |x| > 1 before the limiter sets that lane's bit in `clipped`.
+4. **Peak limiter** (linked across lanes, no look-ahead): per sample, `target = peak > c ? c/peak : 1`, and `g = min(target, 1 − (1−g)·r)` with `r = e^(−1/(release·fs))`. Instant attack makes the ceiling exact sample by sample. An earlier draft let the release overshoot on sustained input; the `min` fixes that, and a test covers it. Its cost: on hard limiting, the gain changes within one sample (audible as distortion only when pushed). Minimum gain is reported as `limiterReductionDb`. Defaults: ceiling −1 dBFS, release 150 ms.
+5. **Final clip and scrub:** `x > 1 → 1`, `x < −1 → −1`, NaN → 0.
+6. **Meters** on the final output.
+
+Panic: the safety GainNode is set to 0 at `currentTime` (main thread), the engine output gate is set to 0 immediately, and every kernel is reset; release fades in. Per-module guards: an exception or a non-finite output quarantines the module. Feedback safety arrives with Time and Comb. See ARCHITECTURE.md §9.
+
+Measured (Node runtime tests and Chromium): 0 dB sine plus 6 dB master is limited to 0.8913 (−1.00 dBFS) with clip flags set; panic gives exact zeros from the next quantum; the DC blocker leaves less than 0.001 residual offset after 2 s of a 0.5 step.
+
+---
+
+## 15. Granular processing
+
+Within the specified module set, granular processing appears in the Pitch granular mode (§5). The engine design (multi-head reads on shared assets, per-grain PRNG streams) lets a dedicated granular generator using Play assets be added later as a new module, with no architectural change.
+
+---
+
+## 16. Test Signal (engine verification source) ✅ M1A
+
+This isn't one of the instrument's modules. It exists to verify the engine and is replaced by Gen.
+- **Sine:** double-precision phase accumulator, `sin(2π·φ)`. Frequency is read per sample from the smoothed audio-rate buffer (log-domain smoothing, 30 ms), so sweeps are click-free. Measured accuracy: 1000.00 Hz ± 0.05 Hz over 0.5 s at 48 kHz.
+- **Noise:** white, uniform in [−1, 1), with an independent xoshiro128** stream per lane (seeded from the module seed), so lanes are decorrelated.
+- **Waveform switch:** 5 ms linear crossfade between the old and new waveform, so an enum parameter doesn't click.
+- **Level:** dB parameter (−60 = silence), smoothed linearly in dB, converted per sample.
+- **State:** phase is serialisable.

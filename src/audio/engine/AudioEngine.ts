@@ -1,0 +1,600 @@
+/**
+ * AudioEngine: the main-thread facade over the engine worklet (ARCHITECTURE §1, §5, §13).
+ *
+ * It owns the AudioContext, the engine AudioWorkletNode, a safety GainNode,
+ * optional hardware input, and the compiled-plan index used to address
+ * parameters by number. It does not own the patch: callers pass PatchGraphs to
+ * setGraph() and value changes to setParam(). There is no React dependency;
+ * the UI subscribes through subscribe()/getStatus() and onTelemetry().
+ *
+ * Audio graph:  [input source] → EngineNode → SafetyGain → destination
+ * The safety GainNode lets panic() silence the output even if the worklet has
+ * stalled. It's scheduled directly on the audio clock, independent of the
+ * message port.
+ */
+import type { PatchGraph } from '../../types/graph.ts';
+import type { EngineCommand, EngineReport, LimiterConfig } from '../../types/protocol.ts';
+import type { ChannelMapSpec } from '../../types/channels.ts';
+import { MAX_ENGINE_CHANNELS } from '../../types/channels.ts';
+import type { DescriptorRegistry } from '../../core/graph/registry.ts';
+import { compileGraph, GraphCompileError, type PlanIndex } from '../../core/graph/compile.ts';
+import { sanitizeValue } from '../../core/parameters/mapping.ts';
+import type { AudioContextLike, AudioNodeLike, AudioPlatform, EngineNodeLike, GainNodeLike, MediaStreamLike } from './platform.ts';
+
+export type EngineState =
+  | 'uninitialized' // nothing created yet
+  | 'initializing' // context and worklet loading
+  | 'running' // audio flowing
+  | 'stopping' // fading out before suspend
+  | 'stopped' // stop(): faded out, kernels reset, context suspended
+  | 'suspended' // suspend() (or the browser) froze the context; state preserved
+  | 'closed' // shutdown(): everything released; init() may be called again
+  | 'error'; // initialisation failed or the processor crashed
+
+export interface OutputSettings {
+  gainDb: number;
+  mute: boolean;
+  limiter: LimiterConfig;
+  dcBlock: boolean;
+}
+
+export interface EngineStatus {
+  state: EngineState;
+  sampleRate: number | null;
+  baseLatencyMs: number | null;
+  outputLatencyMs: number | null;
+  /** Engine bus width N. */
+  channels: number;
+  /** Lanes sent to the hardware (M). */
+  hardwareOutputChannels: number;
+  maxHardwareChannels: number | null;
+  revision: number;
+  appliedRevision: number;
+  cpuLoad: number;
+  cpuPeak: number;
+  highResTimer: boolean | null;
+  panic: boolean;
+  output: OutputSettings;
+  input: { enabled: boolean; label: string | null; channels: number; error: string | null };
+  outputDeviceId: string | null;
+  sinkSelectionSupported: boolean;
+  faults: Array<{ moduleId: string; message: string }>;
+  lastError: string | null;
+}
+
+export type TelemetryReport = Extract<EngineReport, { type: 'telemetry' }>;
+
+export interface AudioEngineOptions {
+  /** URL of the bundled engine worklet (see build/vite-plugin-audio-worklet.ts). */
+  workletUrl: string;
+  platform: AudioPlatform;
+  registry: DescriptorRegistry;
+  /** Initial engine bus width N (default 2). */
+  channels?: number;
+  /** Requested hardware output lanes; clamped to the device maximum. */
+  hardwareOutputChannels?: number;
+  telemetryHz?: number;
+  readyTimeoutMs?: number;
+}
+
+export type SetGraphResult = { ok: true; revision: number } | { ok: false; error: string; reason: string; path?: string[] };
+
+const DEFAULT_OUTPUT: OutputSettings = {
+  gainDb: 0,
+  mute: false,
+  limiter: { enabled: true, ceilingDb: -1, releaseMs: 150 },
+  dcBlock: true,
+};
+
+export class AudioEngine {
+  #opts: AudioEngineOptions;
+  #platform: AudioPlatform;
+  #ctx: AudioContextLike | null = null;
+  #node: EngineNodeLike | null = null;
+  #safety: GainNodeLike | null = null;
+  #inputSource: AudioNodeLike | null = null;
+  #inputStream: MediaStreamLike | null = null;
+  #initPromise: Promise<void> | null = null;
+  #readyResolve: (() => void) | null = null;
+  #stoppedResolve: (() => void) | null = null;
+
+  #graph: PatchGraph | null = null;
+  #index: PlanIndex | null = null;
+  #revision = 0;
+  #inputMap: ChannelMapSpec | undefined;
+  #outputMap: ChannelMapSpec | undefined;
+
+  #status: EngineStatus;
+  #listeners = new Set<() => void>();
+  #telemetryListeners = new Set<(t: TelemetryReport) => void>();
+  #reportListeners = new Set<(r: EngineReport) => void>();
+  #lastCpuPublish = 0;
+  /** Latest per-module output peaks (per lane), keyed by module ID. Read by card meters. */
+  #moduleLevels = new Map<string, Float32Array>();
+
+  constructor(opts: AudioEngineOptions) {
+    this.#opts = opts;
+    this.#platform = opts.platform;
+    this.#status = {
+      state: 'uninitialized',
+      sampleRate: null,
+      baseLatencyMs: null,
+      outputLatencyMs: null,
+      channels: clampChannels(opts.channels ?? 2),
+      hardwareOutputChannels: 2,
+      maxHardwareChannels: null,
+      revision: 0,
+      appliedRevision: 0,
+      cpuLoad: 0,
+      cpuPeak: 0,
+      highResTimer: null,
+      panic: false,
+      output: { ...DEFAULT_OUTPUT, limiter: { ...DEFAULT_OUTPUT.limiter } },
+      input: { enabled: false, label: null, channels: 0, error: null },
+      outputDeviceId: null,
+      sinkSelectionSupported: false,
+      faults: [],
+      lastError: null,
+    };
+  }
+
+  /* ------------------------------ status ------------------------------ */
+
+  getStatus = (): EngineStatus => this.#status;
+
+  /** Subscribe to status changes (compatible with React's useSyncExternalStore). */
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  /** High-rate meter data. Listeners must not trigger React renders per call. */
+  onTelemetry(listener: (t: TelemetryReport) => void): () => void {
+    this.#telemetryListeners.add(listener);
+    return () => this.#telemetryListeners.delete(listener);
+  }
+
+  /** Every raw report from the engine (diagnostics, tests). */
+  onReport(listener: (r: EngineReport) => void): () => void {
+    this.#reportListeners.add(listener);
+    return () => this.#reportListeners.delete(listener);
+  }
+
+  #update(patch: Partial<EngineStatus>): void {
+    this.#status = { ...this.#status, ...patch };
+    for (const l of this.#listeners) l();
+  }
+
+  #fail(message: string): void {
+    this.#update({ state: 'error', lastError: message });
+  }
+
+  /* ------------------------------ lifecycle ------------------------------ */
+
+  /**
+   * Create the AudioContext, load the worklet, build the node graph and wait
+   * for the processor's ready message. Must be called from a user gesture the
+   * first time (browser autoplay policy). Idempotent while running.
+   */
+  init(): Promise<void> {
+    if (this.#initPromise) return this.#initPromise;
+    this.#initPromise = this.#doInit().catch((err) => {
+      this.#initPromise = null;
+      this.#teardown();
+      const message = err instanceof Error ? err.message : String(err);
+      this.#fail(message);
+      throw err instanceof Error ? err : new Error(message);
+    });
+    return this.#initPromise;
+  }
+
+  async #doInit(): Promise<void> {
+    this.#update({ state: 'initializing', lastError: null, faults: [] });
+    const ctx = this.#platform.createContext({ latencyHint: 'interactive' });
+    this.#ctx = ctx;
+
+    try {
+      await ctx.audioWorklet.addModule(this.#opts.workletUrl);
+    } catch (err) {
+      throw new Error(`Could not load the audio engine worklet from "${this.#opts.workletUrl}": ${(err as Error)?.message ?? err}`);
+    }
+
+    const maxHw = Math.max(1, ctx.destination.maxChannelCount || 2);
+    const wanted = this.#opts.hardwareOutputChannels ?? Math.max(2, this.#status.channels);
+    const hwOut = Math.max(1, Math.min(wanted, maxHw, MAX_ENGINE_CHANNELS));
+    if (hwOut > 2) {
+      try {
+        ctx.destination.channelCount = hwOut;
+        ctx.destination.channelCountMode = 'explicit';
+        ctx.destination.channelInterpretation = 'discrete';
+      } catch {
+        // The device refused; the worklet output still has hwOut lanes and the browser down-mixes.
+      }
+    }
+
+    const node = this.#platform.createEngineNode(ctx, { hardwareOutputChannels: hwOut, inputChannels: 2 });
+    const safety = this.#platform.createGain(ctx);
+    safety.gain.value = 1;
+    node.connect(safety);
+    safety.connect(ctx.destination);
+    this.#node = node;
+    this.#safety = safety;
+
+    node.onprocessorerror = () => {
+      this.#fail('The audio processor crashed. Shut down and start again.');
+    };
+    node.port.onmessage = (ev) => this.#onReport(ev.data as EngineReport);
+    ctx.onstatechange = () => this.#onContextState();
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.#readyResolve = null;
+        reject(new Error('The audio engine did not respond (worklet ready timeout).'));
+      }, this.#opts.readyTimeoutMs ?? 5000);
+      this.#readyResolve = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+
+    this.#update({
+      sampleRate: ctx.sampleRate,
+      baseLatencyMs: ctx.baseLatency !== undefined ? ctx.baseLatency * 1000 : null,
+      outputLatencyMs: ctx.outputLatency !== undefined ? ctx.outputLatency * 1000 : null,
+      hardwareOutputChannels: hwOut,
+      maxHardwareChannels: maxHw,
+      sinkSelectionSupported: typeof ctx.setSinkId === 'function',
+    });
+
+    this.#send({ type: 'telemetry/subscribe', streams: [{ kind: 'engine', maxHz: this.#opts.telemetryHz ?? 30 }] });
+    this.#sendOutputConfig();
+    if (this.#graph) this.#compileAndSend(this.#graph, 1);
+    this.#onContextState();
+  }
+
+  /** Initialise if needed, resume the context and fade the transport in. */
+  async start(): Promise<void> {
+    await this.init();
+    const ctx = this.#ctx!;
+    this.#send({ type: 'engine/transport', running: true, fadeMs: 30, resetOnStop: false });
+    if (ctx.state !== 'running') await ctx.resume();
+    this.#update({ state: 'running' });
+  }
+
+  /** Fade out, reset every kernel (a fresh start next time), then suspend the context. */
+  async stop(): Promise<void> {
+    const ctx = this.#ctx;
+    if (!ctx || this.#status.state === 'closed') return;
+    if (ctx.state === 'running') {
+      this.#update({ state: 'stopping' });
+      const stopped = new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 500); // never hang if the worklet is unresponsive
+        this.#stoppedResolve = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+      this.#send({ type: 'engine/transport', running: false, fadeMs: 40, resetOnStop: true });
+      await stopped;
+      this.#stoppedResolve = null;
+      await ctx.suspend();
+    }
+    this.#update({ state: 'stopped' });
+  }
+
+  /** Freeze audio immediately, preserving all DSP state. */
+  async suspend(): Promise<void> {
+    if (!this.#ctx) return;
+    await this.#ctx.suspend();
+    this.#update({ state: 'suspended' });
+  }
+
+  async resume(): Promise<void> {
+    if (!this.#ctx) return;
+    this.#send({ type: 'engine/transport', running: true, fadeMs: 10, resetOnStop: false });
+    await this.#ctx.resume();
+    this.#update({ state: 'running' });
+  }
+
+  /** Release everything. init() or start() may be called again afterwards. */
+  async shutdown(): Promise<void> {
+    const ctx = this.#ctx;
+    this.#teardown();
+    this.#initPromise = null;
+    if (ctx && ctx.state !== 'closed') {
+      try {
+        await ctx.close();
+      } catch {
+        // already closing
+      }
+    }
+    this.#update({
+      state: 'closed',
+      cpuLoad: 0,
+      cpuPeak: 0,
+      panic: false,
+      appliedRevision: 0,
+      input: { enabled: false, label: null, channels: 0, error: null },
+    });
+  }
+
+  #teardown(): void {
+    this.#stopInputStream();
+    if (this.#node) {
+      this.#node.port.onmessage = null;
+      this.#node.onprocessorerror = null;
+      try {
+        this.#node.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    try {
+      this.#safety?.disconnect();
+    } catch {
+      /* ignore */
+    }
+    if (this.#ctx) this.#ctx.onstatechange = null;
+    this.#node = null;
+    this.#safety = null;
+    this.#ctx = null;
+    this.#readyResolve = null;
+  }
+
+  #onContextState(): void {
+    const ctx = this.#ctx;
+    if (!ctx) return;
+    const s = this.#status.state;
+    if (ctx.state === 'running' && s !== 'stopping' && s !== 'error') this.#update({ state: 'running' });
+    else if (ctx.state === 'suspended' && (s === 'running' || s === 'initializing')) this.#update({ state: 'suspended' });
+    else if (ctx.state === 'closed' && s !== 'closed') this.#update({ state: 'closed' });
+  }
+
+  /* ------------------------------ graph & parameters ------------------------------ */
+
+  /**
+   * Compile and send a graph. Existing modules (by ID) keep their DSP state;
+   * changed connections crossfade. Safe to call before init(): the plan is
+   * sent once the engine is ready.
+   */
+  setGraph(graph: PatchGraph, fadeMs = 15): SetGraphResult {
+    try {
+      this.#compileAndSend(graph, fadeMs); // throws before anything is sent if the graph is invalid
+      this.#graph = graph;
+      return { ok: true, revision: this.#revision };
+    } catch (err) {
+      if (err instanceof GraphCompileError) {
+        const r: SetGraphResult = { ok: false, error: err.message, reason: err.reason };
+        if (err.path) r.path = err.path.map(String);
+        return r;
+      }
+      return { ok: false, error: (err as Error)?.message ?? String(err), reason: 'internal' };
+    }
+  }
+
+  /** Change the engine bus width N (1–32). Recompiles the current graph; the engine fades through the change. */
+  setChannels(channels: number): SetGraphResult {
+    this.#update({ channels: clampChannels(channels) });
+    return this.#graph ? this.setGraph(this.#graph) : { ok: true, revision: this.#revision };
+  }
+
+  setChannelMaps(maps: { input?: ChannelMapSpec; output?: ChannelMapSpec }): SetGraphResult {
+    if (maps.input) this.#inputMap = maps.input;
+    if (maps.output) this.#outputMap = maps.output;
+    return this.#graph ? this.setGraph(this.#graph) : { ok: true, revision: this.#revision };
+  }
+
+  #compileAndSend(graph: PatchGraph, fadeMs: number): void {
+    const settings: { channels: number; inputMap?: ChannelMapSpec; outputMap?: ChannelMapSpec } = { channels: this.#status.channels };
+    if (this.#inputMap) settings.inputMap = this.#inputMap;
+    if (this.#outputMap) settings.outputMap = this.#outputMap;
+    const { plan, index } = compileGraph(graph, this.#opts.registry, settings, this.#revision + 1);
+    this.#revision = plan.revision;
+    this.#index = index;
+    this.#update({ revision: this.#revision });
+    this.#send({ type: 'graph/apply', plan, fadeMs });
+  }
+
+  /**
+   * Set a nominal parameter value (physical units). The value is sanitised
+   * against the parameter's spec; the stored value is returned, or null if
+   * the module or parameter is unknown in the current plan.
+   *
+   * The engine doesn't edit the caller's PatchGraph. Callers must keep their
+   * own copy in sync, or the next setGraph() will restore old values.
+   */
+  setParam(moduleId: string, paramId: string, value: number): number | null {
+    const idx = this.#index;
+    if (!idx) return null;
+    const m = idx.moduleIndex.get(moduleId);
+    if (m === undefined) return null;
+    const layout = idx.layouts[m]!;
+    const p = layout.indexOf[paramId];
+    if (p === undefined) return null;
+    const stored = sanitizeValue(layout.specs[p]!, value);
+    this.#send({ type: 'param/set', module: m, param: p, value: stored, revision: idx.revision });
+    return stored;
+  }
+
+  setBypass(moduleId: string, bypass: boolean): boolean {
+    const m = this.#index?.moduleIndex.get(moduleId);
+    if (m === undefined || !this.#index) return false;
+    this.#send({ type: 'module/bypass', module: m, bypass, revision: this.#index.revision });
+    return true;
+  }
+
+  sendModuleCommand(moduleId: string, name: string, args: number[] = []): boolean {
+    const m = this.#index?.moduleIndex.get(moduleId);
+    if (m === undefined || !this.#index) return false;
+    this.#send({ type: 'module/command', module: m, name, args, revision: this.#index.revision });
+    return true;
+  }
+
+  /* ------------------------------ output & safety ------------------------------ */
+
+  setOutput(patch: Partial<OutputSettings>): void {
+    const output: OutputSettings = {
+      ...this.#status.output,
+      ...patch,
+      limiter: { ...this.#status.output.limiter, ...(patch.limiter ?? {}) },
+    };
+    if (!Number.isFinite(output.gainDb)) output.gainDb = 0;
+    output.gainDb = Math.max(-96, Math.min(12, output.gainDb));
+    output.limiter.ceilingDb = Math.max(-24, Math.min(0, output.limiter.ceilingDb));
+    this.#update({ output });
+    this.#sendOutputConfig();
+  }
+
+  #sendOutputConfig(): void {
+    const o = this.#status.output;
+    this.#send({ type: 'output/config', gainDb: o.gainDb, mute: o.mute, limiter: o.limiter, dcBlock: o.dcBlock });
+  }
+
+  /**
+   * Panic: silence immediately and reliably. Two independent paths:
+   *  1. the safety GainNode is set to 0 on the audio clock (works even if the worklet hangs)
+   *  2. the engine zeroes its output and resets every kernel (clears delay lines and feedback)
+   */
+  panic(): void {
+    const ctx = this.#ctx;
+    if (ctx && this.#safety) {
+      const t = ctx.currentTime;
+      this.#safety.gain.cancelScheduledValues(t);
+      this.#safety.gain.setValueAtTime(0, t);
+    }
+    this.#send({ type: 'output/panic' });
+    this.#update({ panic: true });
+  }
+
+  /** Leave panic with a short fade-in. Kernels were reset by panic(), so sound restarts from a clean state. */
+  releasePanic(fadeMs = 50): void {
+    const ctx = this.#ctx;
+    this.#send({ type: 'output/panic-release', fadeMs });
+    if (ctx && this.#safety) {
+      const t = ctx.currentTime;
+      this.#safety.gain.cancelScheduledValues(t);
+      this.#safety.gain.setValueAtTime(0, t);
+      this.#safety.gain.linearRampToValueAtTime(1, t + fadeMs / 1000);
+    }
+    this.#update({ panic: false });
+  }
+
+  /* ------------------------------ I/O ------------------------------ */
+
+  async listDevices(): Promise<{ inputs: Array<{ id: string; label: string }>; outputs: Array<{ id: string; label: string }> }> {
+    const all = (await this.#platform.enumerateDevices?.()) ?? [];
+    const map = (kind: string) => all.filter((d) => d.kind === kind).map((d) => ({ id: d.deviceId, label: d.label || d.deviceId || 'default' }));
+    return { inputs: map('audioinput'), outputs: map('audiooutput') };
+  }
+
+  /** Route a hardware input into the engine. Browser processing (echo cancellation, AGC, noise suppression) is disabled. */
+  async enableInput(deviceId?: string): Promise<void> {
+    if (!this.#ctx || !this.#node) throw new Error('Start the engine before enabling input.');
+    if (!this.#platform.getUserMedia || !this.#platform.createMediaStreamSource) throw new Error('Audio input is not available in this browser.');
+    this.#stopInputStream();
+    try {
+      const audio: MediaTrackConstraints = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: { ideal: 2 },
+      };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      const stream = await this.#platform.getUserMedia({ audio });
+      const source = this.#platform.createMediaStreamSource(this.#ctx, stream);
+      source.connect(this.#node);
+      this.#inputStream = stream;
+      this.#inputSource = source;
+      const track = stream.getTracks()[0];
+      this.#update({
+        input: { enabled: true, label: track?.label ?? null, channels: track?.getSettings?.().channelCount ?? 2, error: null },
+      });
+    } catch (err) {
+      const message = (err as Error)?.message ?? String(err);
+      this.#update({ input: { enabled: false, label: null, channels: 0, error: message } });
+      throw err;
+    }
+  }
+
+  disableInput(): void {
+    this.#stopInputStream();
+    this.#update({ input: { enabled: false, label: null, channels: 0, error: null } });
+  }
+
+  #stopInputStream(): void {
+    try {
+      this.#inputSource?.disconnect();
+    } catch {
+      /* ignore */
+    }
+    this.#inputStream?.getTracks().forEach((t) => t.stop());
+    this.#inputSource = null;
+    this.#inputStream = null;
+  }
+
+  /** Choose the output device (Chromium's AudioContext.setSinkId). */
+  async setOutputDevice(deviceId: string): Promise<void> {
+    if (!this.#ctx?.setSinkId) throw new Error('Choosing an output device is not supported in this browser.');
+    await this.#ctx.setSinkId(deviceId);
+    this.#update({ outputDeviceId: deviceId });
+  }
+
+  /** Latest output peak per lane of a module (0..1+), or undefined if not playing. */
+  getModuleLevels(moduleId: string): Float32Array | undefined {
+    return this.#moduleLevels.get(moduleId);
+  }
+
+  #storeModuleLevels(r: TelemetryReport): void {
+    const idx = this.#index;
+    if (!idx || r.revision !== idx.revision || !r.moduleLevels) return; // indices from another revision: skip
+    const lanes = r.moduleLevelLanes;
+    for (const [id, i] of idx.moduleIndex) {
+      this.#moduleLevels.set(id, r.moduleLevels.subarray(i * lanes, (i + 1) * lanes));
+    }
+  }
+
+  /* ------------------------------ messaging ------------------------------ */
+
+  #send(cmd: EngineCommand, transfer?: Transferable[]): void {
+    this.#node?.port.postMessage(cmd, transfer ?? []);
+  }
+
+  #onReport(r: EngineReport): void {
+    for (const l of this.#reportListeners) l(r);
+    switch (r.type) {
+      case 'ready':
+        this.#update({ highResTimer: r.highResTimer });
+        this.#readyResolve?.();
+        this.#readyResolve = null;
+        return;
+      case 'graph/applied':
+        this.#update({ appliedRevision: r.revision });
+        return;
+      case 'transport/stopped':
+        this.#stoppedResolve?.();
+        return;
+      case 'telemetry': {
+        this.#storeModuleLevels(r);
+        for (const l of this.#telemetryListeners) l(r);
+        const now = Date.now();
+        if (now - this.#lastCpuPublish > 250) {
+          this.#lastCpuPublish = now;
+          this.#update({ cpuLoad: r.cpuLoad, cpuPeak: r.cpuPeak });
+        }
+        return;
+      }
+      case 'module/fault':
+        this.#update({ faults: [...this.#status.faults, { moduleId: String(r.moduleId), message: r.message }].slice(-20) });
+        return;
+      case 'error':
+        this.#update({ lastError: r.message });
+        return;
+      default:
+        return;
+    }
+  }
+}
+
+function clampChannels(n: number): number {
+  return Math.max(1, Math.min(MAX_ENGINE_CHANNELS, Math.round(Number.isFinite(n) ? n : 2)));
+}

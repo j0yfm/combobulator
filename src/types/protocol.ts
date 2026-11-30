@@ -1,0 +1,130 @@
+/**
+ * Main thread ↔ engine worklet protocol (ARCHITECTURE.md §5).
+ *
+ * Transport: the AudioWorkletNode's MessagePort with structured clone, and
+ * transferable ArrayBuffers for bulk data (decoded audio, recording chunks,
+ * telemetry frames). SharedArrayBuffer is not assumed, because GitHub Pages
+ * cannot send the COOP/COEP headers that cross-origin isolation requires. The
+ * protocol is shaped so SAB ring buffers can replace telemetry and recording
+ * transport later without touching callers.
+ *
+ * Messages are applied at render-quantum boundaries, in arrival order.
+ */
+import type { AudioConnectionId, JsonValue, ModConnectionId, ModuleId } from './common.ts';
+import type { CompiledGraph } from './graph.ts';
+import type { ModConnection } from './modulation.ts';
+
+/** Name the engine processor is registered under (shared by the worklet and the main thread). */
+export const ENGINE_PROCESSOR_NAME = 'atelier-field-engine';
+
+/* ---------------- main → worklet ---------------- */
+
+export type EngineCommand =
+  /** Apply a new graph revision. Existing module IDs keep their kernels and state; edges crossfade (§6.3). */
+  | { type: 'graph/apply'; plan: CompiledGraph; fadeMs: number }
+  /** Nominal value change: the fast path for knob drags, with no graph rebuild. */
+  | { type: 'param/set'; module: number; param: number; value: number; revision: number }
+  /** Batched nominal changes (snapshot recall, randomise). */
+  | { type: 'param/set-many'; module: number; params: Int32Array; values: Float64Array; revision: number }
+  /** Edit one modulation connection's settings without recompiling the graph. */
+  | { type: 'mod/update'; id: ModConnectionId; connection: ModConnection; revision: number }
+  | { type: 'module/bypass'; module: number; bypass: boolean; revision: number }
+  | { type: 'module/command'; module: number; name: string; args: number[]; revision: number }
+  | { type: 'module/trigger'; module: number; value: number }
+  /** Transfer decoded planar float32 audio. The main thread drops its copy afterwards. */
+  | { type: 'asset/load'; assetIndex: number; sampleRate: number; channels: ArrayBuffer[]; frames: number }
+  | { type: 'asset/release'; assetIndex: number }
+  /** Morph runs in the audio thread so it is sample-accurate and survives UI jank (§11). */
+  | {
+      type: 'morph/start';
+      morphId: number;
+      durationMs: number;
+      /** Flattened targets: module index, param index, from-normalised, to-normalised, behaviour code. */
+      targets: Float64Array;
+    }
+  | { type: 'morph/position'; morphId: number; position: number } // manual morph slider, 0..1
+  | { type: 'morph/cancel'; morphId: number }
+  | { type: 'output/config'; gainDb: number; mute: boolean; limiter: LimiterConfig; dcBlock: boolean }
+  /** Immediate: zeroes the output within one quantum and clears every feedback path and delay line. */
+  | { type: 'output/panic' }
+  /** Leave panic: kernels have already been reset; output fades back in. */
+  | { type: 'output/panic-release'; fadeMs: number }
+  /**
+   * Transport gate in front of the output stage. stop = fade out (optionally
+   * resetting kernel state afterwards); start = fade in. Used by
+   * AudioEngine.start/stop so the context can be suspended without a click.
+   */
+  | { type: 'engine/transport'; running: boolean; fadeMs: number; resetOnStop: boolean }
+  | { type: 'telemetry/subscribe'; streams: TelemetrySubscription[] }
+  | { type: 'record/start'; recordingId: string; channels: number; chunkFrames: number }
+  | { type: 'record/pause'; paused: boolean }
+  | { type: 'record/stop' }
+  /** Ask modules to serialise kernel state for saving or snapshots. */
+  | { type: 'state/request'; requestId: number; modules: number[] };
+
+export interface LimiterConfig {
+  enabled: boolean;
+  ceilingDb: number;
+  releaseMs: number;
+}
+
+export type TelemetrySubscription =
+  | { kind: 'engine'; maxHz: number } // CPU load, output meters, clip flags
+  | { kind: 'module'; module: number; key: number; maxHz: number }
+  | { kind: 'mod-activity'; maxHz: number } // modulated values of every modulated parameter
+  | { kind: 'analysis'; module: number; maxHz: number }; // Viz frames
+
+/* ---------------- worklet → main ---------------- */
+
+export type EngineReport =
+  | {
+      type: 'ready';
+      sampleRate: number;
+      /** Render quantum size observed by the processor. */
+      maxFrames: number;
+      /** Lanes the node outputs to hardware (M). */
+      hardwareOutputChannels: number;
+      /** Whether `performance.now()` exists in the worklet scope (CPU measurement accuracy). */
+      highResTimer: boolean;
+    }
+  /** Transport gate reached silence after a stop request; the context can now be suspended safely. */
+  | { type: 'transport/stopped' }
+  | { type: 'graph/applied'; revision: number }
+  /** A kernel threw or produced non-finite output. It was quarantined (output muted, auto-bypassed). */
+  | { type: 'module/fault'; moduleId: ModuleId; message: string; revision: number }
+  | { type: 'module/event'; moduleId: ModuleId; kind: string; value: number }
+  | {
+      type: 'telemetry';
+      /** Render-quantum time of capture. */
+      frame: number;
+      cpuLoad: number; // 0..1: process() time ÷ quantum duration, smoothed
+      cpuPeak: number; // worst quantum since the last report
+      outPeak: Float32Array; // per hardware output lane, post-protection
+      outRms: Float32Array;
+      /** Bitmask of output lanes whose pre-limiter signal exceeded 0 dBFS since the last report. */
+      clipped: number;
+      limiterReductionDb: number; // maximum gain reduction since the last report (≤ 0)
+      inPeak: Float32Array; // per hardware input lane
+      inRms: Float32Array;
+      panic: boolean;
+      /** Quanta in which at least one kernel was skipped because it had faulted. */
+      faultedModules: number;
+      /** Plan revision the module indices below refer to. */
+      revision: number;
+      /**
+       * Per-module output peak per lane since the last report, flattened:
+       * moduleLevelLanes values per module, in plan order (0 for unused lanes).
+       */
+      moduleLevels: Float32Array;
+      moduleLevelLanes: number;
+      /** Modulated values for subscribed modulated params: [module, param, value] triples. */
+      modActivity?: Float64Array;
+      moduleScalars?: Float64Array; // [module, key, value] triples
+    }
+  | { type: 'analysis'; module: number; key: number; data: Float32Array } // transferred
+  | { type: 'record/chunk'; recordingId: string; index: number; frames: number; channels: ArrayBuffer[] } // transferred
+  | { type: 'record/stopped'; recordingId: string; totalFrames: number }
+  | { type: 'morph/progress'; morphId: number; position: number; done: boolean }
+  | { type: 'state/response'; requestId: number; states: Array<{ moduleId: ModuleId; state: JsonValue }> }
+  | { type: 'edge/dropped'; id: AudioConnectionId; reason: string }
+  | { type: 'error'; message: string };

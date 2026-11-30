@@ -1,0 +1,160 @@
+/**
+ * Module card: header (ports, grip, name, type, actions), activity meter and
+ * parameters. The grip is the drag handle for reordering (HTML5 drag and
+ * drop); Alt+←/→ on a focused card does the same from the keyboard.
+ */
+import { memo, useState } from 'react';
+import type { ModuleId } from '../../types/common.ts';
+import type { ModuleInstance } from '../../types/graph.ts';
+import { layoutFor } from '../../core/graph/registry.ts';
+import { viewFor } from '../../modules/registry.views.ts';
+import { useWorkspace } from './WorkspaceContext.tsx';
+import { Port } from './Port.tsx';
+import { ModuleMeter } from '../visualization/ModuleMeter.tsx';
+import { engine } from '../../app/engine.ts';
+
+export const MODULE_DRAG_TYPE = 'application/x-atelier-module';
+
+const CATEGORY_LABEL: Record<string, string> = { generator: 'GEN', processor: 'PROC', modulator: 'MOD', analysis: 'ANA' };
+
+export const ModuleCard = memo(function ModuleCard({ module, index, total }: { module: ModuleInstance; index: number; total: number }) {
+  const ws = useWorkspace();
+  const desc = ws.registry.get(module.type);
+  const [renaming, setRenaming] = useState(false);
+  const [showInfo, setShowInfo] = useState(false);
+  if (!desc) return null;
+  const layout = layoutFor(desc, module.config);
+  const View = viewFor(module.type);
+  const id = module.id as ModuleId;
+  const selected = ws.selectedModule === id;
+  const isConnected = (dir: 'in' | 'out', port: string) =>
+    ws.doc.graph.audio.some((c) => {
+      const e = dir === 'in' ? c.to : c.from;
+      return e.kind === 'module' && e.moduleId === id && e.port === port;
+    });
+
+  return (
+    <section
+      className={`card${module.bypass ? ' bypassed' : ''}${selected ? ' selected' : ''}${module.collapsed ? ' collapsed' : ''}`}
+      data-module={id}
+      aria-label={`${module.name} (${desc.displayName})`}
+      tabIndex={0}
+      onFocus={() => ws.setSelectedModule(id)}
+      onPointerDown={() => ws.setSelectedModule(id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.altKey && e.key === 'ArrowLeft' && index > 0) {
+          e.preventDefault();
+          ws.actions.move(id, index - 1);
+        } else if (e.altKey && e.key === 'ArrowRight' && index < total - 1) {
+          e.preventDefault();
+          ws.actions.move(id, index + 1);
+        }
+      }}
+    >
+      <header className="card-head">
+        <div className="ports-in">
+          {desc.inputs.map((p) => (
+            <Port key={p.id} endpoint={{ kind: 'module', moduleId: id, port: p.id }} dir="in" label={`${module.name} ${p.label}`} connected={isConnected('in', p.id)} />
+          ))}
+        </div>
+        <span
+          className="grip"
+          draggable
+          title="Drag to reorder (or Alt+←/→ with the card focused)"
+          aria-hidden="true"
+          onDragStart={(e) => {
+            e.dataTransfer.setData(MODULE_DRAG_TYPE, id);
+            e.dataTransfer.setData('text/plain', module.name);
+            e.dataTransfer.effectAllowed = 'move';
+            // Insert slots ignore the pointer (so wires between cards stay clickable) except during a module drag.
+            document.body.classList.add('dragging-module');
+          }}
+          onDragEnd={() => document.body.classList.remove('dragging-module')}
+        >
+          ⠿
+        </span>
+        {renaming ? (
+          <input
+            className="rename"
+            autoFocus
+            defaultValue={module.name}
+            aria-label="Module name"
+            onBlur={(e) => {
+              ws.actions.rename(id, e.target.value);
+              setRenaming(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              if (e.key === 'Escape') setRenaming(false);
+            }}
+          />
+        ) : (
+          <h3 className="name" title="Double-click to rename" onDoubleClick={() => setRenaming(true)}>
+            {module.name}
+          </h3>
+        )}
+        <button type="button" className="badge" title={desc.description} aria-expanded={showInfo} onClick={() => setShowInfo((s) => !s)}>
+          {CATEGORY_LABEL[desc.category] ?? desc.category}
+        </button>
+        <div className="card-actions">
+          <button
+            type="button"
+            className={`icon bypass${module.bypass ? ' on' : ''}`}
+            aria-pressed={module.bypass}
+            title={module.bypass ? 'Bypassed: click to activate' : 'Bypass'}
+            onClick={() => ws.actions.setBypass(id, !module.bypass)}
+          >
+            ⏻
+          </button>
+          <button type="button" className="icon" title="Duplicate" aria-label={`Duplicate ${module.name}`} onClick={() => ws.actions.duplicate(id)}>
+            ⧉
+          </button>
+          <button
+            type="button"
+            className="icon"
+            title={module.collapsed ? 'Expand' : 'Collapse'}
+            aria-expanded={!module.collapsed}
+            aria-label={`${module.collapsed ? 'Expand' : 'Collapse'} ${module.name}`}
+            onClick={() => ws.actions.setCollapsed(id, !module.collapsed)}
+          >
+            {module.collapsed ? '▸' : '▾'}
+          </button>
+          <button type="button" className="icon danger" title="Remove (undo with Ctrl+Z)" aria-label={`Remove ${module.name}`} onClick={() => ws.actions.remove(id)}>
+            ×
+          </button>
+        </div>
+        <div className="ports-out">
+          {desc.outputs.map((p) => (
+            <Port key={p.id} endpoint={{ kind: 'module', moduleId: id, port: p.id }} dir="out" label={`${module.name} ${p.label}`} connected={isConnected('out', p.id)} />
+          ))}
+        </div>
+      </header>
+      <ModuleMeter engine={engine} moduleId={id} label={module.name} />
+      {showInfo && (
+        <p className="card-info">
+          <strong>{desc.displayName}</strong>: {desc.description}
+        </p>
+      )}
+      {!module.collapsed && (
+        <View
+          module={module}
+          desc={desc}
+          layout={layout}
+          channels={ws.doc.audio.channels}
+          setParam={(paramId, value) => ws.actions.setParam(id, paramId, value)}
+          endGesture={ws.actions.endGesture}
+          setConfig={(patch) => ws.actions.setConfig(id, patch)}
+        />
+      )}
+      <div className="card-move">
+        <button type="button" className="icon" disabled={index === 0} title="Move left" aria-label={`Move ${module.name} left`} onClick={() => ws.actions.move(id, index - 1)}>
+          ◂
+        </button>
+        <button type="button" className="icon" disabled={index >= total - 1} title="Move right" aria-label={`Move ${module.name} right`} onClick={() => ws.actions.move(id, index + 1)}>
+          ▸
+        </button>
+      </div>
+    </section>
+  );
+});

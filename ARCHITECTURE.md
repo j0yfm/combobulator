@@ -1,0 +1,481 @@
+# ARCHITECTURE
+
+ATELIER//FIELD is a browser-based modular laboratory for experimental sound. This document is the architectural plan, written before any engine code (Prompt 0). The binding sources are the **Governing Project Specification** (here, "Spec") and the **Module-by-Module Technical Reference** ("Ref"). Section numbers in brackets point into them.
+
+Status: **Milestones 1A and 1B implemented**: engine runtime, AudioEngine facade, parameter system, graph compiler, output safety, worklet bundling (§20); module framework, Gen and Gain, patch commands, store, undo, engine sync, serialisation, session persistence and the workspace UI (§21). Modulation (§7), the full storage system (§10), snapshots and morph (§11) and recording (§12) remain designs.
+
+---
+
+## 0. Key decisions at a glance
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | **One engine AudioWorkletProcessor hosts the whole patch.** Modules are plain TS kernels run in topological order inside it. No AudioNode per module. | Polyadic modulation, sample-aligned parameters, feedback edges, 1–32 lanes and crossfaded graph edits all need one scheduler that sees the whole graph. All worklets in a context share one audio thread anyway, so many nodes buy no parallelism and add routing limits ([Spec §11] "avoid huge numbers of AudioNodes"). |
+| D2 | **The main thread compiles; the audio thread executes.** The main thread validates both graphs, sorts them topologically and sends an index-based `CompiledGraph`. | No graph algorithms or string lookups on the audio thread. |
+| D3 | **Graph edits keep kernel instances by module ID and crossfade only the changed edges.** | Inserting, removing or reordering keeps delay tails, phases and play positions intact ([Spec §4] safe graph rebuilding; [Ref §20.5]). |
+| D4 | **Modulation for quantum k is computed at the start of quantum k** from sources whose audio and events came from quantum k−1. | Makes the audio graph and modulation graph genuinely independent ([Ref §20.4]). A modulator can listen to a module it also modulates without a cycle. Cost: 128 frames (≈2.7 ms) of trigger latency. |
+| D5 | **Modulation is summed in a per-parameter domain** (octaves, dB, normalised, physical, stepped), not in raw units. | [Ref §1.3] and [Ref §13.6]. |
+| D6 | **Nominal, modulated and effective values are distinct and named in code.** | [Ref §1.1]. |
+| D7 | **Every module is three files: descriptor (shared data), kernel (audio thread) and view (UI).** | The modulation engine, randomiser, morph and patch format discover everything from descriptors ([Ref §20.1–20.2]). |
+| D8 | **No SharedArrayBuffer.** MessagePort with transferables. | GitHub Pages cannot set the COOP/COEP headers that cross-origin isolation needs. The transport layer is swappable later. |
+| D9 | **One engine bus width N per patch (1–32).** Mapping only happens at explicit boundaries, through declared rules or matrices. | [Spec §11]: no stereo assumption, no silent channel drops ([Ref §17.3]). |
+| D10 | **DSP and runtime code is pure TS with erasable syntax only**, so Node ≥ 22.18 runs it directly in tests. | DSP, modulation maths, graph and serialisation tests need no browser and no test framework. |
+
+---
+
+## 1. Threads and layers
+
+```
+┌──────────────────────────── MAIN THREAD ────────────────────────────┐
+│  React UI (src/ui, modules/*/view.tsx)                               │
+│     │ dispatch(command)              ▲ selectors (useSyncExternalStore)
+│     ▼                                │                               │
+│  PatchStore (src/app/store)  ── undo/redo history, autosave ──▶ Storage (IndexedDB)
+│     │ diff → engine commands                                         │
+│     ▼                                                                │
+│  EngineSync ─ compile (src/core/graph) ─▶ AudioEngine facade (src/audio/engine)
+│                                             │ MessagePort  ▲ reports │
+│  TelemetryHub ◀─────────────────────────────┼──────────────┘         │
+│     │ (canvas readers via rAF, never React state)                    │
+└─────┼───────────────────────────────────────┼────────────────────────┘
+      │                                       ▼
+┌─────┼──────────────────────── AUDIO THREAD (AudioWorkletGlobalScope) ┐
+│     │   EngineProcessor (src/audio/worklets/engine.worklet.ts)       │
+│     │      └─ EngineRuntime (src/audio/runtime)  ← pure TS, testable │
+│     │           ├─ ModRuntime: polyadic modulation, topological      │
+│     │           ├─ GraphExecutor: kernels in topological order       │
+│     │           ├─ ParamRuntime: nominal → modulated → effective     │
+│     │           ├─ MorphRuntime, EventBus, AssetTable                │
+│     │           ├─ OutputStage: DC block → gain → limiter → map → hw │
+│     │           └─ RecorderTap, Telemetry                            │
+│     └── telemetry and analysis frames (throttled, transferable) ─────┘
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+**Who owns what**
+
+| Data | Owner | Others see |
+|---|---|---|
+| Patch document (nominal values, graph, snapshots) | PatchStore (main) | Engine receives compiled plans and value deltas |
+| DSP state (delay lines, phases, play heads, random generator states) | Kernels (audio) | Serialised on request for save and snapshots |
+| Modulated and effective values | ParamRuntime (audio) | UI gets throttled activity telemetry |
+| Decoded audio | AssetTable (audio) | Main keeps only the original file bytes (IndexedDB) and peak overviews |
+
+---
+
+## 2. Directory structure and dependency rules
+
+```
+src/
+  types/            Shared type-only contracts (this prompt's deliverable)
+  core/             Pure shared logic, no DOM and no Web Audio; both threads import it
+    parameters/       mapping, normalisation, display formatting, modulation-domain maths
+    modulation/       connection validation, cycle detection, accumulation maths
+    graph/            graph ops (insert, remove, reorder, connect), validation, topological sort, compiler
+    channels/         channel-map resolution (expansion, reduction, matrix)
+    patch/            schema, migrations, (de)serialisation, snapshots, randomiser, morph planning
+  audio/
+    dsp/            Building blocks: oscillators, filters, FFT, windows, delay lines, interpolators, PRNG, smoothers
+    runtime/        EngineRuntime and its parts (audio thread, pure TS, no worklet globals)
+    worklets/       Thin AudioWorkletProcessor entry points wrapping the runtime
+    engine/         Main-thread facade: AudioContext lifecycle, worklet loading, port client, EngineSync
+    io/             Devices, input capture, output sink selection, decoding, WAV encoding
+  modules/
+    generators/{gen,play}/          descriptor.ts  kernel.ts  view.tsx
+    processors/{band,pitch,time,gain,comb}/
+    modulators/{agitation,control,peak}/
+    analysis/{viz}/
+    registry.descriptors.ts  registry.kernels.ts  registry.views.ts
+  ui/               components, workspace (chain, wires), panels, controls, visualization
+  storage/          IndexedDB wrapper and repositories
+  app/              App shell, PatchStore, command/undo, keyboard map
+  utils/            Tiny generic helpers
+tests/
+  unit/  runtime/  e2e/  fixtures/patches/  helpers/
+```
+
+This deviates slightly from the suggested layout. `core/` was added to hold the model that both threads share (graph, parameters, modulation, patch), and `audio/runtime/` is kept separate from `audio/worklets/` so the runtime can be tested without a browser. `src/modules/` holds one folder per module, so a module's three files sit together.
+
+**Enforced boundaries** (`npm run check:boundaries`, run in CI):
+1. Audio-thread code (`core`, `audio/dsp`, `audio/runtime`, `audio/worklets`, module descriptors and kernels, `types`) never imports React, UI, app, storage or `audio/engine`, and never references `window` or `document`.
+2. UI code never imports DSP, runtime, worklets or kernels. It reaches audio only through the `audio/engine` facade.
+
+---
+
+## 3. Module framework [Spec §6; Ref §20.1–20.3, §22]
+
+A module type is a `ModuleDescriptor` (`src/types/modules.ts`) plus a kernel factory plus a React view, registered under one type ID in three registries.
+
+- **The descriptor** declares ports, modulation outputs, asset slots, telemetry channels, channel behaviour, default config, `sanitizeConfig`, `params(config)`, an optional `randomize`, `migrate` and a version. `params(config)` is a pure function, because some parameter lists depend on configuration: Gen with 8 or 16 components, Time with 4 or 8 taps. Generic systems call it to discover parameters dynamically [Ref §20.2].
+- **Parameter arrays.** Repeated sub-units use indexed IDs such as `component[3].freq` or `tap[2].time`, and a `group` for UI layout. Gen and Time share one component implementation and do not duplicate UI-only oscillators [Ref §2.2].
+- **Kernels** implement `DspKernel` (`src/types/dsp.ts`): `init / configure / process / reset / handleCommand / attachAsset / serializeState / restoreState / writeTelemetry / latencyFrames`. Modulators implement `ModulatorKernel` (`src/types/modulation.ts`) and can also have a sidechain audio input (Peak).
+- **Config versus parameters.** Anything numeric and modulatable is a parameter. Structural or referential settings (component count, FFT size, Peak trigger sources, Gen ratio-reference index) are config. Config changes go through `graph/apply`, which calls `kernel.configure()` between quanta and crossfades the module's output.
+- **Module lifecycle in the runtime:** created (allocate) → configured → processing ↔ bypassed (crossfaded) → disposed after its edges have faded out.
+
+---
+
+## 4. Parameter system [Ref §1.1–1.3]
+
+`ParamSpec` (`src/types/parameters.ts`) carries id, label, type (`continuous | integer | boolean | enum | trigger | normalized`), unit, min, max, default, mapping (`linear | log | power | decibel | stepped`), display precision, smoothing, rate (`control | audio`), modulation eligibility, domain, span and range policy, channel-variance, randomisation constraints, morph behaviour and serialisation.
+
+### 4.1 Normalised ↔ physical
+- linear: `p = pmin + n·(pmax − pmin)`
+- log: `p = pmin·(pmax/pmin)^n` (only where pmin > 0)
+- power: `p = pmin + n^k·(pmax − pmin)`
+- decibel: linear in dB; `min` doubles as −∞ (silence) when `silenceBelowMin`
+- stepped: `round(pmin + n·(pmax − pmin))`
+
+The normalised value supports UI controls, morphing, macro mapping and randomisation. It never replaces the stored physical value.
+
+### 4.2 Value pipeline (per parameter, per quantum, in the audio thread)
+
+```
+nominal p₀ (physical, from patch)
+  │  toDomain(p₀) → d₀                       domain: octaves → log2 p; decibels → dB; normalized → n; physical → p
+  │  base = d₀, or mean of absolute-mode targets if any are active   (§7.3)
+  │  d = base + Σᵢ cᵢ                         cᵢ = contribution of connection i (§7.2)
+  │  apply range policy (clamp | wrap | fold) to the domain bounds of [min, max]
+  ▼
+modulated p_m = fromDomain(d), quantised if integer, enum or boolean
+  │  smoothing (linear ramp | one-pole in domain | slew) per ParamSpec; none for discrete
+  ▼
+effective p_e  → kernel via ParamReader (scalar per quantum, or per-sample buffer for audio-rate params)
+```
+
+### 4.3 Smoothing defaults
+| Parameter class | Smoother | Notes |
+|---|---|---|
+| gain, pan, mix | linear ramp, 10–20 ms | per-sample for audio-rate gain |
+| frequency, cutoff, rate, ratio | one-pole in log domain, 5–30 ms | glides evenly in pitch |
+| delay time | slew-limited (tape-like), or a crossfaded jump mode | Time and Comb expose both |
+| density, grain size, spectral params | one-pole, 20–50 ms | |
+| enum, boolean, integer, trigger | none | changes crossfade at kernel level where audible (waveform switch, FFT size) |
+
+---
+
+## 5. Main thread ↔ worklet communication
+
+Typed discriminated unions in `src/types/protocol.ts`: `EngineCommand` (main → audio) and `EngineReport` (audio → main).
+
+- **Fast paths that don't rebuild the graph:** `param/set`, `param/set-many`, `mod/update`, `module/bypass`, `module/command`, `module/trigger`.
+- **Structural:** `graph/apply` with a full `CompiledGraph`. The runtime diffs it against the current plan.
+- **Bulk data** (decoded audio, recording chunks, analysis frames) moves as transferred ArrayBuffers, never copied.
+- **Revisions.** Every command carries the plan revision it was compiled against. The runtime drops value commands addressed to a stale revision's indices, which prevents a racing knob drag from writing into the wrong parameter after a reorder.
+- **Telemetry throttling.** The UI subscribes per stream with a rate cap. The engine sends at most one combined telemetry message per subscribed rate tick (default 30 Hz, 60 Hz for meters on request).
+- **Messages are applied between quanta.** In Chromium, port messages are dispatched on the audio rendering thread between `process()` calls, so applying them needs no locking.
+
+---
+
+## 6. Audio engine runtime [Spec §4–5; Ref §1.5, §20.5–20.7]
+
+### 6.1 Per-quantum order (128 frames)
+
+1. Drain the message queue (apply plans, values, commands, asset loads).
+2. Deliver last quantum's events to subscribers (Peak triggers, module events).
+3. **ModRuntime:** for each modulator in modulation-topological order: resolve its own parameters (modulated by upstream sources) → `beginStep` → `tickConnection` per connection instance → write contributions to destination accumulators.
+4. **ParamRuntime:** for every parameter with nominal changes or active contributions, run the §4.2 pipeline and fill scalars or per-sample buffers.
+5. **MorphRuntime:** advance active morphs. Morph writes *nominal* values, so modulation keeps working on top of a morph.
+6. **GraphExecutor:** for each module in audio-topological order: sum incoming edges into the module's input buses (applying edge gains, crossfade ramps and channel maps), call `kernel.process` (or `processSidechain` for modulators), apply the bypass crossfade, and run the fault guard.
+7. **OutputStage:** sum `engine-output` edges into the N-lane bus → output channel map (N → M hardware lanes) → DC block (optional) → master gain × mute × transport gate × structural gate × panic gate → clip detection → safety limiter → final ±1 clip and NaN scrub → meters. (Protection runs *after* the map, on the lanes that actually reach the speakers, because folding can raise levels.)
+8. Recorder tap (pre-map, full N lanes), meters, telemetry and CPU measurement.
+
+### 6.2 Buffers
+A preallocated `BufferPool` sized for the plan: one N-lane bus per module port, plus scratch. Feedback edges keep a second set of buses (previous quantum). Nothing is allocated in steps 2–8. Allocation happens only during `graph/apply`, in step 1.
+
+### 6.3 Glitch-free graph edits
+`graph/apply` diffs by ID:
+- **Kept modules:** same kernel instance (state preserved); `configure()` only if config changed, with an output crossfade.
+- **New modules:** created and initialised. Their outgoing edges start at gain 0 and ramp up over `fadeMs` (default 15 ms).
+- **Removed modules:** their edges ramp to 0, and the kernel is disposed after the fade.
+- **Changed edges:** crossfade. The old edge ramps down while the new one ramps up, so the input bus sums both during the fade.
+
+This "edge-level crossfade" gives the effect of a double-rendered crossfade without running the graph twice. Reordering in the chain is just an edge change.
+
+### 6.4 Why modulation runs a quantum behind audio
+Modulators' audio sidechains (Peak listening to Play) run in step 6, but their outputs are consumed in step 3 of the *next* quantum. Module events work the same way. So a module may both feed a modulator's sidechain and be modulated by it, and neither graph needs to know about the other. Validation stays per graph [Ref §20.4]. The cost is a fixed 128-frame delay on audio-triggered modulation, which is documented.
+
+### 6.5 Feedback edges [Spec §5]
+Cycles are allowed only through edges flagged `feedback: true`. Such an edge reads the source's previous-quantum output (a one-block, 128-frame delay), has its gain capped at `FEEDBACK_EDGE_MAX_DB` (−0.5 dB), and passes through a soft saturator (tanh-shaped). Unflagged cycles are rejected with the cycle path shown in the UI. Initial milestones may ship without feedback edges in the UI, but the executor supports them from Milestone 1.
+
+### 6.6 Bypass
+Bypass crossfades between the kernel's output and its input (mapped to the output width) over 10 ms. Generators fade to silence. By default a bypassed kernel stops being processed after the fade. The UI offers a "keep tails" option (process but don't output) for delay-like modules.
+
+---
+
+## 7. Modulation engine [Spec §8–10; Ref §10–13]
+
+### 7.1 Polyadic instances
+A **source** (Agitation, Control, Peak or a future modulator) owns shared parameters. A **connection** owns an **instance state** created by `ModulatorKernel.createConnectionState(seed, lane)`: phase, PRNG state, trajectory, envelope stage. The runtime also keeps, per connection, its smoothing state and resolved mapping. With `perChannel: true` the runtime allocates one instance per lane, giving independent trajectories per channel [Ref §17.4]. Instance states are serialisable, so a reloaded patch can resume exactly when the user wants reproducibility.
+
+This is real polyadicity: one Agitation feeding 12 destinations runs 12 trajectories, each with its own PRNG stream seeded from `hash(connection.seed, lane)`.
+
+### 7.2 Contribution of one connection
+```
+s     = tickConnection(state)                       native −1..1 (bipolar) or 0..1 (unipolar)
+s'    = polarity conversion to the connection's polarity; invert → −s' (bipolar) or 1 − s' (unipolar)
+s''   = curve(s')                                   per-connection curve (parameter | linear | exponential | stepped)
+c_raw = (amount · s'' + offset) · span_dest         span in domain units (octaves, dB, normalised…)
+c     = clamp(c_raw, rangeMin, rangeMax) in normalised-equivalent units, if set
+c_s   = one-pole(c, smoothingMs)                    per-connection state
+```
+Control-rate by default (once per quantum). For audio-rate destinations the runtime linearly interpolates `c_s` across the quantum into the destination's per-sample buffer. A source that declares `audioRate` renders the buffer directly.
+
+### 7.3 Accumulation [Ref §13.5]
+- **Relative** connections are summed in the destination's domain: `d = base + Σ c`.
+- **Absolute** connections each propose a normalised target `lerp(rangeMin, rangeMax, s)`. With several active absolute connections, `base` is their mean (otherwise `base` is the nominal value). Relative connections still add on top. This makes macro-style "replace" mappings possible without breaking accumulation.
+- Several connections from the same source to the same destination are allowed. Each is a separate instance.
+- The combine policy is a field on the destination accumulator, so `max`, `multiply` or `crossfade` policies can be added later [Ref §13.5 "future"].
+
+### 7.4 Modulating modulators [Ref §13.7]
+Modulator parameters are ordinary `ParamSpec`s, so they're discoverable like any other. A modulator's own parameters are resolved once per quantum before its connections tick. That means **source parameters are shared by all of its instances** [Ref §10.6 "source parameters should remain shared"]. The modulation graph's nodes are modules and its edges are source → target-module. A topological order is computed by the main-thread compiler (Kahn's algorithm). Any connection that would close a cycle is rejected at edit time, with the path, before it reaches the engine [Ref §13.8].
+
+### 7.5 Validation [Ref §13.8]
+`ModValidation` reasons: unknown source or target, not a modulator, parameter not modulatable, self-modulation, cycle (with path), duplicate not allowed. Validation is pure (in `core/modulation`) and tested in Node.
+
+### 7.6 Visualisation data path [Ref §10.7, §13.10]
+The engine reports *actual* modulated values, as [module, param, value] triples, for parameters the UI is displaying, at ≤ 30 Hz. Modulator activity scopes subscribe to a source's per-connection outputs. Nothing is simulated in the UI.
+
+---
+
+## 8. Multichannel [Spec §11; Ref §1.4, §17]
+
+- **Engine bus width N**, set per patch: presets 1, 2, 4, 6, 8, 16, 24, 32, or any value from 1 to 32.
+- `AudioWorkletNode({ outputChannelCount: [N] })`, with `channelInterpretation: 'discrete'` everywhere.
+- **Hardware output** M = `destination.maxChannelCount` (often 2). If N > M, the patch's `outputMap` folds N to M (default rule `fold` with 1/√k compensation) or uses an explicit matrix. The UI always shows the mapping, so channels are never dropped silently [Ref §17.3]. Setting `destination.channelCount = M` with `channelInterpretation = 'discrete'` stops the browser from applying its own speaker down-mix.
+- **Hardware input** K channels (getUserMedia, usually ≤ 2 in Chromium) map to N through `inputMap`.
+- **Module channel behaviour** (`ChannelBehavior`): `per-lane` kernels (Comb, Time lanes, Band, Pitch) run an independent DSP lane per channel and support channel-variant parameters. `multichannel` kernels (Gen distribution, Gain balance) deliberately mix across lanes. Ports narrower than N (sidechains) use the declared expansion and reduction rules.
+- **Spread and distribution:** modules with internal voices (Gen components, Time taps, Comb lines) place each voice at a continuous position on the lane ring, with equal-power panning between adjacent lanes. That gives one distribution model from mono to 32 lanes [Spec §11].
+- **Recording** taps the N-lane bus *before* the output map, so an 8-lane patch records 8 discrete channels even on stereo hardware.
+- **Channel palette:** a fixed, colour-blind-aware 32-colour sequence used by meters, wires and visualisers.
+
+---
+
+## 9. Safety and fault containment [Spec §15; Ref §1.5, §19]
+
+- **Per-module guard.** Each `kernel.process` call is wrapped in try/catch. After the call, a cheap check of each output bus (summed absolute value, non-finite test) catches NaN or Infinity. A faulted kernel's output is replaced with silence, the module is auto-bypassed with a fade, and a `module/fault` report goes to the UI. The rest of the patch keeps running. An exception that escapes `process()` would otherwise kill the AudioWorkletNode permanently.
+- **Output stage** (after the N→M map): DC blocker (one-pole high-pass at about 5 Hz, toggleable) → master gain → mute → look-ahead-free peak limiter (instant attack, ceiling −1 dBFS default, on by default and user-switchable) → final hard clip at ±1 with NaN scrubbing.
+- **Panic** (`Esc` and a toolbar button) uses two independent paths. (1) The main thread sets the **safety GainNode** (between the engine node and the destination) to 0 at `currentTime`, which works even if the worklet has stalled. (2) The engine zeroes its output from the next quantum and calls every kernel's `reset()` (clearing delay lines and feedback memory). Releasing panic fades both back in. Morph cancellation joins in M5.
+- **Feedback safety:** in-module feedback paths (Time, Comb) use bounded gain plus saturation, and Comb derives feedback from a decay time, which guarantees |g| < 1. Graph feedback edges are gain-capped and saturated (§6.5).
+- **CPU:** `process()` duration is measured with `performance.now()` where the worklet scope exposes it, or otherwise by sampling `Date.now()` over many quanta, and reported as load. (Whether the worklet scope exposes `performance` is verified in M1.) Above 90% sustained, the UI warns and offers to bypass the heaviest module (per-module timing is sampled 1 in 16 quanta).
+
+---
+
+## 10. Storage [Spec §13; types in `src/types/storage.ts`]
+
+IndexedDB `atelier-field`, stores: `patches`, `patchHistory`, `assets`, `assetPeaks`, `recordings`, `recordingChunks`, `prefs`.
+
+- **Patches** are JSON documents (`PatchDocument`) with `format`, `schemaVersion`, timestamps, audio settings, graph, snapshots, seeds and asset refs. Unknown fields are kept in `extra`. Migrations run n → n+1 step by step. The pre-migration original is stored in `patchHistory` before an upgraded copy is saved.
+- **Autosave:** debounced (2 s after the last edit, and at most every 30 s while editing continuously) to the current patch, plus a rolling backup in `patchHistory` (keep 20 per patch).
+- **Assets** are keyed by the SHA-256 of the original file bytes, so several Play instances and patches share one stored file [Ref §3.2]. Decoded PCM is never stored. Files are re-decoded at the running context's sample rate when a patch loads. A missing asset shows a relink prompt; relinking matches by hash first, then by filename.
+- **Export:** a `.field.json` file (patch only), or a `.field.zip` bundle (patch plus audio) written with a small built-in uncompressed ZIP writer, so there's no dependency.
+- `navigator.storage.persist()` is requested on first save so the browser doesn't evict data.
+
+---
+
+## 11. Snapshots, randomisation, morphing [Spec §12; Ref §14–16]
+
+- **Module snapshot:** config, parameters, kernel state (requested from the engine with `state/request`), and copies of the modulation connections targeting the module.
+- **Patch snapshot:** a full graph copy plus the channel configuration.
+- **Randomiser** (pure, in `core/patch`): a seeded PRNG plus an intensity of 0–1. For each parameter allowed by its `ParamRandomization`, minus user exclusions, it draws in the normalised domain around the current value (±maxDeviation × intensity) within the optional sub-range. Enums skip excluded options. A module's descriptor can override this with `randomize()`; Gen, for example, keeps the total amplitude sane and favours interesting ratios. Modulation randomisation varies amount, offset and polarity, and can add or remove connections only to valid, acyclic targets.
+- **Morph** is planned on the main thread and executed in the audio thread (`morph/start`, or `morph/position` for a manual slider):
+  - continuous parameters interpolate in the normalised domain, so log stays log and dB stays dB
+  - discrete, enum and boolean parameters follow their `MorphBehavior` (step at start, midpoint or end)
+  - **incompatible states** [Ref §15.4]: modules present only in the target are inserted at the start with their output edges fading in over the morph; modules present only in the source fade out and are removed at the end; config changes such as Gen component count switch at the midpoint with a kernel crossfade. Modulation connections that differ fade their amount to or from 0. A morph never creates an invalid graph: the target graph is validated before the morph starts, and if it's invalid the morph is refused with the reason.
+
+---
+
+## 12. Recording [Spec §14; Ref §18]
+
+The `RecorderTap` in the runtime copies the N-lane pre-output-map bus into preallocated chunk buffers of about 1 second each, then transfers each chunk to the main thread. There, chunks are appended to IndexedDB `recordingChunks` immediately, so RAM stays flat for long takes. WAV export streams the chunks through an encoder (16-bit, 24-bit or 32-bit float) into a Blob. Above the 4 GB RIFF limit, it writes RF64. Pause stops appending chunks without stopping the tap. A recording can be re-imported as an asset and dropped into a new Play module. Recording never blocks audio: if the main thread falls behind, chunks queue in the port, and the tap reports an overrun (and marks a gap) rather than stalling.
+
+---
+
+## 13. Audio I/O [Spec §3G]
+
+- `AudioContext({ latencyHint: 'interactive' })` is created on the first user gesture (Start Audio).
+- **Output device:** `AudioContext.setSinkId()` where supported (Chromium). Otherwise the system default, with a note in the UI.
+- **Input:** `getUserMedia({ audio: { deviceId, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: K } } })` → MediaStreamAudioSourceNode → engine node input.
+- **Meters:** input and output peak/RMS per lane, clip latches, limiter reduction.
+- **Context sample rate** is chosen by the browser and device. It's shown in the UI, and recordings use it.
+
+---
+
+## 14. UI architecture [Spec §16–20]
+
+- **PatchStore:** a framework-agnostic store holding an immutable `PatchDocument`. `dispatch(command)` returns a new document. Commands are typed (`insertModule`, `setParam`, `connectMod`, …).
+- **Undo/redo:** history of documents with structural sharing (cheap, since the document is small JSON). Continuous gestures coalesce into one entry. Limit of 200 entries.
+- **EngineSync** subscribes to the store and diffs old against new document. A pure parameter change becomes `param/set`. A modulation-connection edit becomes `mod/update`. A structural change is recompiled and sent as `graph/apply`.
+- **React** reads the store through `useSyncExternalStore` selectors. High-rate data (meters, scopes, modulation activity) never enters React state. The **TelemetryHub** holds the latest frames in typed arrays, and canvas components read them in a shared `requestAnimationFrame` loop (≤ 60 fps, and only when visible).
+- **Workspace:** a horizontal module chain (the primary focus) with an SVG wire overlay. Audio wires and modulation wires use distinct colours and styles. A "show all modulation" toggle is bound to `M`.
+- **Controls:** a shared `ParamControl` reads the `ParamSpec`. It supports drag, Shift for fine adjustment, wheel, double-click to reset, typed entry, and a modulation ring showing nominal versus live effective value. Pointer Events give touch support through the same code.
+- **Panels:** module library (+), patch browser, audio configuration, recording, help.
+
+---
+
+## 15. Build, deploy, worklet loading [Spec §21]
+
+- **Vite** with `base = process.env.BASE_PATH ?? '/'`. The GitHub Actions workflow sets `/<repo>/`.
+- **Worklet (changed in M1A):** a small custom Vite plugin (`build/vite-plugin-audio-worklet.ts`) replaces the planned `?worker&url` import. Code imports `virtual:atelier-worklet/engine` and gets a URL string.
+  - *Build:* esbuild bundles the worklet entry and its whole import graph into **one self-contained ES module** (`build/bundle-worklet.ts`), emitted as `assets/engine.worklet-<hash>.js`. The URL is prefixed with the configured `base`.
+  - *Dev:* the URL points at `${base}@atelier-worklet/engine.js`, which a middleware re-bundles on each request. Editing any file in the worklet's import graph triggers a full page reload (worklets can't be hot-swapped).
+  - *Why:* AudioWorkletGlobalScope can't resolve imports at runtime and has no dynamic `import()`. Vite's worker pipeline serves workers unbundled in dev, so a single-file bundle in both modes is the dependable path. The bundler rejects output containing `import()`.
+  - *Verified:* the bundle has no imports (unit test), runs in a simulated worklet scope (unit test), and loads in Chromium from `/atelier-field/assets/…` under a server that 404s every root path (browser test). The Vite plugin itself (dev middleware and asset emission) could not be run in the build environment, so it's the first thing to check with `npm run dev` and `npm run build`.
+- There's no router: it's a single page with no deep links, so there are no 404 issues on Pages.
+- **Offline:** a small hand-written service worker (Milestone 8) precaches the built assets. Nothing loads from a CDN.
+
+---
+
+## 16. What each module needs from the architecture
+
+| Module | Requirement [Ref] | Architectural answer |
+|---|---|---|
+| Gen | ≥ 8 components, configurable count [§2.2] | config-dependent `params(config)`, indexed parameter IDs |
+| Gen | Ratio relative to a reference component, serialisable [§2.4] | the reference index is an enum parameter per component; references must point to a lower-numbered component, so reference chains can't cycle |
+| Gen | Audio-rate FM and AM [§2.8–2.9] | internal component→component FM/AM at true audio rate inside the kernel, an optional `fm` sidechain audio input, and audio-rate parameter buffers for external modulators |
+| Gen | Component channel distribution [§2.10] | spread model (§8): component position parameters |
+| Play | Several instances share one asset [§3.2] | AssetTable plus `attachAsset`; no per-instance copies |
+| Play | Scrub, loop and position jumps without clicks [§3.3–3.7] | the kernel uses two read heads and crossfades on jumps; `module/command` for transport |
+| Play | Waveform view that never touches audio [§3.8] | peaks computed at import (main thread), stored in `assetPeaks`; the play head comes from telemetry |
+| Band | FFT size changes without destabilising [§4.3] | `configure()` builds the new STFT in parallel; the kernel crossfades old and new outputs, aligned for latency |
+| Band, Pitch | Latency [§4.8, §5.2] | `latencyFrames`, used for dry-path alignment and reported in the UI |
+| Time, Comb | Bounded but expressive feedback [§6.5, §8.4] | in-kernel saturating feedback; Comb feedback derived from decay time |
+| Viz | Analysis without excessive traffic [§9.2] | analysis telemetry streams with rate caps and transferred frames; the spectrogram history lives in the UI canvas, not the engine |
+| Agitation | Independent per-destination trajectories, reproducible [§10.2, §10.5] | `ModulatorKernel` connection states with per-connection seeds |
+| Control | Per-destination mapping and scaling [§11.2] | every mapping lives on the connection (curve, amount, offset, range, smoothing, mode) |
+| Peak | Triggers from user, audio, module events and other modulators [§12.4] | EventBus plus `TriggerSourceRef` config plus a sidechain port; no polling |
+| All | Serialisable state [§20.3] | `serializeState/restoreState` plus `state/request` |
+| All | Containment [§1.5] | runtime guard (§9) |
+
+---
+
+## 17. Browser limitations that shape the design
+
+1. **Autoplay policy:** an AudioContext can only start after a user gesture, so the app shows a Start Audio gate.
+2. **No SharedArrayBuffer on GitHub Pages** (no COOP/COEP headers). Everything uses message passing (D8). The `coi-serviceworker` workaround exists but is fragile, so it's deferred.
+3. **One audio thread per AudioContext.** All modules share one CPU core's real-time budget (about 2.67 ms per 128 frames at 48 kHz). Heavy modules (Band at large FFT sizes, Pitch in vocoder mode) must be measured and budgeted.
+4. **Fixed 128-frame render quantum.** The control rate is therefore about 375 Hz at 48 kHz, and audio-triggered modulation has a 128-frame delay (§6.4).
+5. **32 channels per AudioNode** in Chromium, and hardware outputs are often 2. Discrete multichannel output needs a multichannel interface, and on macOS sometimes an aggregate device.
+6. **Device selection:** `setSinkId` is Chromium-only. Input `channelCount` is often capped at 2. Browser input DSP (echo cancellation, AGC, noise suppression) must be disabled explicitly.
+7. **Decoding:** `decodeAudioData` resamples to the context rate. Chromium and Firefox **do not decode AIFF**, so a small built-in AIFF/AIFF-C (uncompressed PCM) parser is planned. FLAC decodes in Chromium.
+8. **Memory:** decoded audio is float32 at the context rate (10 minutes of stereo at 48 kHz is about 230 MB). There's no streaming decode for arbitrary files. Very large files are limited by tab memory, so the UI warns above a size threshold.
+9. **Exceptions in `process()` kill the node permanently,** hence the per-module guard (§9).
+10. **GC pauses on the audio thread** cause dropouts, hence the strict no-allocation rule in process paths and preallocated event and telemetry buffers.
+11. **Background tabs:** `requestAnimationFrame` stops and timers are throttled, but audio continues. Nothing audio-critical runs on main-thread timers.
+12. **Storage eviction:** IndexedDB is best-effort unless `storage.persist()` is granted. Quotas vary by browser.
+13. **MediaRecorder only produces compressed formats,** so recording uses the worklet tap (§12).
+14. **Worklet scope restrictions:** no DOM, no `fetch`, no dynamic `import()`, and limited `TextDecoder` availability. DSP code may use only ECMAScript built-ins.
+15. **Safari and Firefox** are secondary targets. Chromium is primary [Spec §2].
+
+---
+
+## 18. Risk assessment
+
+| Risk | Severity | Mitigation | Validated in |
+|---|---|---|---|
+| Single-thread CPU budget with Band, Pitch, many modulation instances and 16+ lanes | High | per-module timing, quality and size options, k-rate modulation, preallocation, benchmarks in TESTING.md | M1 (runtime benchmark harness), M4 |
+| Glitch-free graph edits (edge crossfades, kernel reuse, allocation during apply) | High | diff by ID; heavy allocations (FFT, long delay buffers) spread over successive quanta through a pending-init queue if measured spikes require it | M1, M2 |
+| Polyadic modulation correctness and cost (N sources × M connections × lanes) | High | per-connection state structs in flat arrays; tests for independence, determinism and accumulation | M3 |
+| Pitch quality in real time | High | three modes (time-domain granular, phase vocoder, single-sideband frequency shift), honest docs | M4 |
+| Band FFT-size transitions and latency alignment | Medium | parallel STFT crossfade; latency reporting | M4 |
+| Discrete multichannel hardware output | Medium | always-visible output map; record the full N-lane bus regardless of hardware | M6 |
+| Long recordings and memory | Medium | chunked to IndexedDB; streamed WAV export; RF64 | M7 |
+| Large samples and memory | Medium | single shared decode; peak overviews; warnings | M2 |
+| Undo/redo staying coherent with engine state | Medium | the engine is a pure function of the document plus kernel state; every undo is a document diff through EngineSync | M1 |
+| Dense UI on touch screens | Medium | Pointer Events, larger hit targets on coarse pointers, a single-module focus view on narrow screens | M8 |
+| AudioWorklet bundling under a GitHub Pages subpath | Low–Medium | `?worker&url`; e2e tests run under a non-root base | M1 |
+| Naming: "Atelier" is the name of GRM's commercial product | Low | the working title follows the reference document; an original name before any public release | — |
+
+---
+
+## 19. Planned deviations from the Reference (to be confirmed during implementation)
+
+| Area | Reference | Plan | Reason |
+|---|---|---|---|
+| Gen ratio references | reference to "a reference component" | the reference must be a lower-numbered component | prevents reference cycles in a serialisable way |
+| Modulated modulator parameters | §13.7 | resolved once per source (shared by all of its instances) | follows §10.6 (source parameters shared). Per-instance variants would be an extension. |
+| Audio-triggered modulation | not specified | 128-frame (one quantum) latency | keeps audio and modulation graphs independent (§6.4) |
+| AIFF | "where supported" | built-in PCM AIFF/AIFF-C parser for Chromium and Firefox; compressed AIFF-C not supported | browser decoders lack AIFF |
+
+Each deviation will be re-recorded in DSP_NOTES.md or PROJECT_STATUS.md when it's implemented.
+
+---
+
+## 20. Milestone 1A: what was built
+
+### 20.1 Engine API (`src/audio/engine/AudioEngine.ts`)
+State machine: `uninitialized → initializing → running ⇄ suspended`, `running → stopping → stopped → running`, any state → `closed` (shutdown; init again allowed), and `error` (load failure, ready timeout, processor crash).
+
+| Method | Behaviour |
+|---|---|
+| `init()` | creates the AudioContext, loads the worklet URL, picks M hardware lanes (`min(max(N,2), device max, 32)`; destination set to discrete when M > 2), builds node → safety gain → destination, waits for `ready` (5 s timeout), then sends telemetry subscription, output config and any queued graph. Idempotent. |
+| `start()` | init if needed, transport fade-in, `resume()`. |
+| `stop()` | transport fade-out with kernel reset, wait for `transport/stopped` (500 ms cap, so a hung worklet can't block), `suspend()`. |
+| `suspend()` / `resume()` | immediate context suspend and resume, state preserved. |
+| `shutdown()` | disconnects, stops input tracks, closes the context. |
+| `setGraph(graph)` | compiles (validation errors are returned, never sent) and sends `graph/apply`. Callable before init. |
+| `setParam(module, param, value)` | index fast path; sanitised value returned. |
+| `setBypass`, `sendModuleCommand`, `setChannels`, `setChannelMaps` | as named |
+| `setOutput({gainDb, mute, limiter, dcBlock})` | clamped and sent |
+| `panic()` / `releasePanic()` | two-path silence (§9) |
+| `enableInput(deviceId?)` / `disableInput()` / `listDevices()` / `setOutputDevice(id)` | hardware I/O; input processing disabled |
+| `subscribe` / `getStatus` / `onTelemetry` / `onReport` | status store (React `useSyncExternalStore`-compatible), meter stream, raw reports |
+
+The Web Audio objects sit behind `AudioPlatform` (`platform.ts`), so the lifecycle is unit-tested with a fake platform whose port is looped back to a real `EngineRuntime`.
+
+### 20.2 Runtime details settled during implementation
+- **Edge crossfades:** every edge carries a linear gain ramp. New edges start at 0, removed edges fade to 0 and are then dropped, and modules with no remaining edges are disposed. A changed edge (same ID, different endpoints) is a fade-out plus a fade-in.
+- **Ordering during crossfades:** processing order is a Kahn sort over the union of live and fading edges. When a reorder makes that union cyclic, a *fading-out* edge is dropped from the sort, so it reads its source's previous quantum for the rest of its fade.
+- **Bus-width changes:** a structural gate fades the output (8 ms), the runtime reallocates every bus and calls `kernel.configure()`, then fades back in.
+- **Transport gate:** `engine/transport` lets `stop()` fade before suspending, so stopping doesn't click.
+- **Fault guard:** try/catch around `process()`, plus a non-finite check on every output bus. A faulted module is replaced by input pass-through (or silence for generators) and reported once. The worklet wrapper has its own catch-all, so the node never dies.
+- **Parameters:** `ModuleParams` holds nominal, contribution, modulated and effective values. Smoothing kinds are linear (physical units), exponential (log2 domain for octave-domain parameters, so glides are even in pitch), slew, and none. Settled values equal the modulated value exactly. Audio-rate parameters fill per-sample buffers only while moving.
+- **Auto-chain:** `autoChain()` routes the visual order left to right. A mid-chain generator is *summed* with the upstream signal. Chain edges carry a `chain:` ID prefix, so explicit edges (input monitor, future feedback and sidechain) survive re-chaining.
+
+### 20.3 Findings
+- In the tested Chromium build, **`performance.now()` is not available in AudioWorkletGlobalScope**. CPU load therefore falls back to `Date.now()` (1 ms resolution against a ≈2.7–2.9 ms quantum). The smoothed average is statistically meaningful at moderate loads but coarse at low loads, and the UI labels it "coarse timer". A better load measure (for example, counting quanta against wall-clock drift) is noted for the performance milestone.
+- Folding N identical lanes into fewer hardware lanes with the power-preserving rule raises amplitude (8 identical lanes → stereo is +6 dB). That's correct for uncorrelated material; the limiter protects against correlated cases. The fold rule stays user-selectable in M6.
+
+---
+
+## 21. Milestone 1B: graph, modules, workspace
+
+### 21.1 Data flow
+```
+UI gesture → actions.ts → pure command (core/patch/commands.ts) → PatchStore.commit (undo step, coalesced per gesture)
+          → EngineSync diff → AudioEngine.setParam | setBypass | setChannels | setGraph (compile, then crossfaded apply)
+          → autosave (IndexedDB, debounced 800 ms)
+```
+Commands are pure (`PatchDocument → PatchDocument`), validate the resulting graph, and throw `CommandError` with a user-facing message. That makes them trivially testable and gives undo/redo for free: history holds whole immutable documents with structural sharing.
+
+### 21.2 Engine sync: cheapest sufficient update
+| Change | Sent |
+|---|---|
+| parameter values only | `param/set` per changed value (no recompile, no crossfade) |
+| bypass only | `module/bypass` (crossfaded in the runtime) |
+| bus width | `setChannels` (runtime fades, reallocates, fades in) |
+| modules, order, type, config or connections | `setGraph` → new revision → edge crossfades; kernels keep their state by module ID |
+| names, collapse, patch metadata | nothing |
+
+The structure key covers module IDs, types and configs plus the connection list, so undo of any edit takes the same paths.
+
+### 21.3 Routing: automatic and manual
+- **Auto-route on (default):** connections between main ports are derived from left-to-right order (`autoChain`). A processor receives every signal arriving from the left; a generator placed mid-chain is *summed* with the upstream signal. Auto edges carry a `chain:` ID prefix and are regenerated after every structural edit. **Manual connections are kept alongside**, and the chain never duplicates a pair the user connected by hand. If a manual connection makes the derived chain cyclic, turning auto-route on is refused with the loop named.
+- **Removing an auto connection** switches the patch to manual routing: every remaining auto edge becomes an ordinary manual edge, so nothing else changes audibly, and a notice says so. It's undoable.
+- **Manual routing:** insertion adds an unconnected module; moving a card changes only its position; duplicating copies the module's connections (a parallel path).
+- Connection IDs are deterministic from endpoints, so re-chaining keeps the IDs of unchanged connections and only real changes crossfade.
+
+### 21.4 Validation
+Connect attempts are validated by the same code the engine compiler uses: port existence and direction, duplicates, self-loops, and cycles (Kahn sort plus DFS path, reported as "Gain 1 → Gain 2"). While a connection is being made, the workspace computes `canConnect` for every port once per gesture: legal targets glow, illegal ones dim, and their tooltip says why.
+
+### 21.5 Serialisation and restoration
+JSON `atelier-field/patch`, schema 1, pretty-printed. `parsePatch` runs the migrations, then restores modules through their descriptors (migrate → sanitise config → resolve parameters). Anything it can't use is kept, not dropped: unknown top-level fields go to `extra`, unknown module types to `extra.unsupportedModules` (with their connections), unknown parameters to `module.extra.unknownParams`, and connections invalidating the graph to `extra.unsupportedConnections`, each with a warning. A restored patch compiles to the identical plan and renders bit-identical audio (tested).
+
+### 21.6 Workspace UI
+- **Layout:** IN node → [slot] → card → [slot] → … → OUT node, in one horizontally scrolling row. Below 640 px the row becomes a column of full-width cards, wires are hidden, and the connections list is the routing view.
+- **Layers:** wires (SVG, bottom) → insert slots → cards and IO nodes → ports. Slots ignore the pointer except for their "+" button, and become drop targets only while a module is dragged (`body.dragging-module`), so wires in the gaps stay clickable.
+- **Wires:** neighbouring forward wires cross the gap directly. Any wire spanning a card (backward or long-forward) is routed beneath the row in its own lane. Positions are measured from `[data-port]` elements and re-measured on graph change and on ResizeObserver or window resize.
+- **Meters:** the runtime now reports each module's main-output peak per lane with every telemetry message (tagged with the plan revision). One shared `requestAnimationFrame` loop draws all card meters; meter data never enters React state.
+- **Views:** each module may provide `view.tsx` (Gen: component tiles plus the selected component; Gain: gains, channel shaping and per-channel trims for the current bus width). Other modules fall back to `GenericView`, which renders every parameter from its spec.
+
+### 21.7 Boundary rules (enforced)
+`src/app/**` now follows the UI rule as well: it may import the engine facade and core, never DSP, runtime or kernels. The kernel registry is imported only by the worklet bundle.

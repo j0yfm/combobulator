@@ -1,0 +1,146 @@
+# TESTING
+
+Status: **Milestone 1B: 138 automated tests pass** (unit 88, runtime 50), plus browser runs in Chromium (30 workspace checks and the 4 Playwright specs). This file also records results and performance observations.
+
+## 1. Layers
+
+| Layer | Runs in | Tool | Covers |
+|---|---|---|---|
+| **Unit** (`tests/unit`) ✅ | Node ≥ 22.18 | `node --test` with native TypeScript type-stripping; no framework dependency | parameter mapping, modulation maths, graph ops, validation and cycle detection, compiler, channel maps, patch serialisation and migration, snapshots, randomiser, morph planning, WAV encoder, DSP building blocks |
+| **Runtime** (`tests/runtime`) ✅ | Node | `node --test` | the full `EngineRuntime` driven block by block with synthetic messages, with no browser. Graph apply, edge crossfades, bypass, modulation evaluation, fault containment, panic, recorder tap, every module kernel's audio behaviour |
+| **Browser integration** (`tests/e2e`) | Chromium via Playwright | `@playwright/test` | real AudioWorklet loading under a non-root base path, OfflineAudioContext renders through the real worklet bundle, IndexedDB persistence, file import and decoding, UI smoke test |
+| **Listening** | a human | the checklist below | things numbers can't catch: zipper noise, harshness, musical usefulness |
+
+The runtime is pure TypeScript with no worklet globals, so roughly 90% of audio behaviour can be tested in Node, quickly and deterministically.
+
+## 2. Signal assertion helpers (`tests/helpers/signal.ts`, implemented: peak, rms, mean, maxStep, estimateFrequency, assertFinite)
+
+- `assertFinite(buf)`: no NaN or Infinity
+- `assertNoDC(buf, tolerance)`: mean below tolerance over a window
+- `assertPeakBelow(buf, dBFS)` and `assertNotClipping`
+- `assertNotSilent(buf, minRmsDb)` and `assertSilent`
+- `assertNoDiscontinuity(buf, maxStep)`: the first-difference outlier test, used across parameter jumps, graph edits, loop points and bypass toggles
+- `estimateFrequency(buf, sr)`: zero-crossing and FFT peak with parabolic interpolation, for oscillator and pitch accuracy
+- `spectrumOf(buf)`, `aliasEnergy(buf, f0, sr)`: band-limiting checks
+- `crossCorrelation(a, b)`: latency measurement for Band and Pitch
+- `renderRuntime(plan, seconds, messages[])`: drives the runtime and returns per-lane buffers
+
+## 3. Required test matrix (from Spec §22 and each module's testing section in the Reference)
+
+| Area | Tests |
+|---|---|
+| Engine | init and shutdown; apply plan; modify plan (insert, remove, reorder) with no discontinuity; bypass crossfade; stale-revision commands dropped; panic zeroes output within one quantum and resets state |
+| Graph | validation; cycle rejection; feedback-edge acceptance and gain cap; topological order; port checks; channel-map resolution for every rule |
+| Parameters | every mapping round-trips (n → p → n); display formatting; smoothing reaches the target in the specified time with no overshoot |
+| Modulation | polyadic independence (12 connections from one Agitation give 12 distinct, uncorrelated trajectories); determinism with the same seeds; accumulation (relative sum, absolute mean); scaling, offset, polarity, invert; domain mapping (an octave span on frequency is a true octave); range clamps; per-connection smoothing; modulator-parameter modulation; cycle detection with path; serialisation of connection state |
+| Gen | frequency accuracy (< 0.1 cent at 440 Hz); waveform shapes; aliasing (BLEP saw at 5 kHz/48 kHz has alias energy below −40 dB); FM sidebands at the predicted frequencies; AM depth; mute and solo; ratio references; headroom (32 components at full amplitude never exceed −1 dBFS before the limiter); randomiser constraints; serialisation; lane distribution |
+| Play | load, play, pause, stop, reverse, rate; loop boundaries without clicks; scrub crossfades; shared asset across instances; large file (10 min) memory; relink missing asset; serialisation of position |
+| Band | identity reconstruction error < −90 dB; window normalisation for every window; band gain accuracy; latency equals the reported value; FFT size change without discontinuity; CPU per lane per size |
+| Pitch | ratio accuracy for each mode (measured peak frequency); continuous sweeps without clicks; reported latency; CPU |
+| Time | delay accuracy; time changes in tape and jump modes; feedback > 1 stays bounded (peak < 0 dBFS over 60 s); feedback-filter response; multi-tap timing; memory budget |
+| Gain | dB accuracy; ramp smoothness; per-lane gain; position law (equal power) |
+| Comb | resonant peaks at k·f; T60 accuracy within ±10%; stability with maximum resonance and loud input |
+| Viz | spectrum peak at the correct bin; meters match the reference RMS and peak; telemetry rate respects the cap |
+| Peak | trigger and retrigger modes; stage timing within ±1 quantum; event-source triggering; sidechain threshold and hysteresis |
+| Patch | round-trip serialisation (deep equality); migration v0 → v1 fixtures; unknown fields preserved; incompatible-version handling (never silently discards) |
+| Snapshots and morph | create, recall, duplicate, delete; morph endpoints exact; log parameters interpolate geometrically; discrete step points; incompatible-snapshot transitions keep the graph valid |
+| Recording | WAV headers (16, 24 and 32f, RF64); multichannel interleave; chunk streaming; re-import identity |
+| Safety | limiter ceiling; DC blocker; NaN-injecting test kernel is quarantined while the rest of the patch keeps playing |
+
+## 4. Test patches (`tests/fixtures/patches/`, planned)
+
+`gen-only.json`, `gen-time-feedback.json`, `play-loop.json`, `polyadic-agitation-12.json`, `macro-control.json`, `peak-sidechain.json`, `band-sizes.json`, `pitch-modes.json`, `comb-noise.json`, `multichannel-8.json`, `migration-v0.json`, `stress-cpu.json`.
+
+## 5. Manual browser test procedure (Milestone 1A)
+
+Run it in Chrome with headphones or monitors at a **low volume**.
+
+**A. Dev server**
+1. `npm install`, then `npm run dev`, then open `http://localhost:5173/`.
+2. The status shows `uninitialized`. Click **Start audio**. Expect state `running`, a sample rate (44100 or 48000), latency figures, `bus 2 → hardware 2`, and `revision 1 · applied 1` (2 under React StrictMode). You hear a quiet 220 Hz sine.
+3. Open DevTools → Network. `@atelier-worklet/engine.js` loaded with status 200. The console has no errors.
+
+**B. Parameters (listen for clicks and zipper noise; there should be none)**
+4. Sweep **Frequency** quickly end to end: a smooth glide. Wheel over the slider: steps. Shift+wheel: fine steps. Double-click: back to 220 Hz.
+5. Sweep **Level**: smooth. At the far left the readout shows `−∞ dB` and the sound is silent.
+6. Switch **Waveform** sine ↔ noise: a short crossfade, no click.
+
+**C. Graph**
+7. **Remove from graph**: the sound fades out over about 15 ms, with no click. **Insert into graph**: it fades in.
+8. **Bypass** on and off: a short fade both ways.
+9. **Bus channels** 2 → 8 → 1 → 2: a brief dip, no click. The status shows the new bus width, and the meters always show 2 hardware lanes.
+
+**D. Output and safety**
+10. **Master** to +6 dB and Level to 0 dB: the meters sit at the ceiling (−1 dBFS), the red clip boxes latch (click the meter to clear), and nothing gets louder than the ceiling. Move **Limiter ceiling** down to −12: the level drops accordingly.
+11. **Mute**: a fade to silence. Unmute: a fade back in.
+12. Press **Esc** anywhere: instant silence, and the button becomes **Release panic**. Click it: a short fade-in.
+13. Uncheck **Limiter**, keep master at 0 dB and Level −18: the sound is unchanged. (With the limiter off, only the final ±1 clip protects you, so keep levels low.) Re-check it.
+
+**E. Lifecycle**
+14. **Stop**: a fade-out, state `stopped`. **Start audio**: sound returns (oscillator phase restarts).
+15. **Suspend**: an immediate freeze, state `suspended`. **Resume**: continues.
+16. **Shut down**: state `closed`, silence. **Start audio** again: a fresh context, and sound returns.
+
+**F. Input (use headphones)**
+17. **Enable input**: the browser asks for microphone permission. The input meter moves with sound.
+18. **Monitor input**: the input is heard through the output (watch for feedback). The monitor level slider changes it smoothly.
+19. **List devices**: choose a different input, and in Chrome a different output device.
+
+**G. GitHub Pages subpath**
+20. `BASE_PATH=/combobulator/ npm run build && npx vite preview`, then open `http://localhost:4173/combobulator/` and repeat steps 2–3. The worklet URL is `/combobulator/assets/engine.worklet-<hash>.js`.
+
+Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
+
+## 6. Performance observations
+
+- Engine with one Test Signal, 2 lanes, in headless Chromium at 44.1 kHz: reported load about 1–3% (coarse `Date.now()` timer; see ARCHITECTURE §20.3).
+- `performance.now()` is not exposed in Chromium's AudioWorkletGlobalScope in the tested build, so precise per-quantum timing needs another method (planned for the performance pass).
+- The worklet bundle is 28 KB minified, with 16 source files inlined.
+
+## 7. Results log
+
+| Date | Milestone | Unit | Runtime | E2E | Notes |
+|---|---|---|---|---|---|
+| 2026-11-30 | Prompt 0 | — | — | — | Strategy only. Interface typecheck passes; Node loads the `.ts` sources directly (type stripping verified). |
+| 2026-11-30 | M1A | 50 ✅ | 24 ✅ | 24/24 checks ✅ (sandbox Chromium) | Unit: parameters 13, channels 6, graph 12, AudioEngine 18, worklet bundle 1 (= 50). Runtime: 24. The browser run used an esbuild build standing in for Vite (Vite could not be installed in the build environment), served under `/atelier-field/` with root paths returning 404. `tests/e2e/engine.spec.ts` encodes the same checks for `npm run test:e2e` but hasn't been run through @playwright/test yet. Bugs found and fixed by the tests: limiter release could overshoot the ceiling on sustained input; removed edges were dropped instead of faded and their module never disposed; log-domain smoothing settled 1 ulp off target. |
+| 2026-11-30 | M1B | 88 ✅ | 50 ✅ | 30/30 workspace checks + 4/4 specs ✅ (sandbox Chromium) | New unit suites: commands 17, serialisation 11, store and sync 10. New runtime suites: Gen and Gain DSP 21, workspace integration 5. The repository specs (`tests/e2e/engine.spec.ts`, `workspace.spec.ts`) were run through a small stand-in for `@playwright/test`. Bugs found by the browser run: the wire layer measured before its container existed (no wires drawn); wire hit areas, then insert slots, covered the ports; wires behind cards were hidden. Test-design corrections: the Hann window masked triangle aliasing (switched to Blackman–Harris); the safety clip masked "headroom off" and narrow-pulse DC. |
+
+## 8. What the M1A tests cover
+
+| Requested area | Where |
+|---|---|
+| Engine initialisation logic | `unit/engine.test.ts`: init, idempotence, worklet URL, load failure, ready timeout, re-init after shutdown |
+| Parameter metadata | `unit/parameters.test.ts`: structural validity of every registered parameter, required fields present |
+| Parameter mapping | linear, log, power, dB, stepped round trips; modulation domains; range policies; formatting |
+| Parameter updates | `runtime.test.ts`: smoothing (no steps), log-domain glide, exact settling, stale revisions dropped, sanitising; `engine.test.ts`: index fast path |
+| Engine state | `engine.test.ts`: every transition including external context suspend and processor crash |
+| Audio graph construction | `unit/graph.test.ts`: ops, autoChain, validation, cycles and feedback, compile order and indices; `runtime.test.ts`: routing, crossfaded edits, reorder, bypass, disposal |
+| Worklet communication | `engine.test.ts` (loopback to a real runtime); `worklet-bundle.test.ts` (the real bundle in a simulated worklet scope); browser smoke run |
+| Audio output checks | NaN/Inf (`assertFinite`), DC (blocker test), clipping (limiter and hard clip), silence (panic, mute, removal), discontinuities (`maxStep` on every edit) |
+
+## 9. What the M1B tests cover
+
+| Requested area | Where |
+|---|---|
+| Module insertion | `unit/commands` (position, naming, chaining, generator summing); `runtime/workspace` (live audio); browser (library) |
+| Module removal | commands; workspace (no click, level); browser |
+| Module duplication | commands (auto: series; manual: parallel copy of connections); workspace; browser |
+| Module reordering | commands (auto vs manual semantics); workspace (continuous, order updated); browser (buttons and drag-and-drop) |
+| Bypass | commands; store and sync (fast path); workspace (+6 dB, no click); browser |
+| Connection creation | commands (manual, parallel, duplicate and loop refusal, `canConnect`); workspace (parallel sum level); browser (drag with live validity, click-to-connect) |
+| Connection removal | commands (manual, auto → manual switch); workspace (silence, no click); browser (wire click plus Delete, × button, undo) |
+| Graph validation | graph and commands (ports, direction, duplicates, self-loop, cycles with path, feedback cap); serialisation repair |
+| Graph serialisation and restoration | `unit/serialize` (round trip, identical compiled plan, unknown data preserved, migration, newer versions, repair); `runtime/workspace` (bit-identical audio after restore); browser (reload restore, export/import) |
+| Generator output | `runtime/modules`: frequency, waveform RMS, DC, aliasing against naive, noise spectra and seeding, amplitude, distribution, spread, headroom, click-free edits, phase offset, state |
+| Gain processing | `runtime/modules`: bit-exact unity, dB accuracy, smoothing, per-channel trim and mute (with wrap), balance law, width, rotate, invert, mix |
+| Audio while editing | `runtime/workspace`: every edit while rendering, with maxStep < 0.02 and levels as predicted |
+
+### Manual listening checklist (M1B)
+1. `npm run dev`, Start audio: a quiet 110 Hz tone (Gen → Gain).
+2. In Gen, double-click tiles 2–4 to enable more components, change their waveforms and frequencies, and drag Spread. Listen for clicks: there should be none.
+3. Insert a Gain between them and sweep its Gain fader quickly. Smooth.
+4. Duplicate, move (◂ ▸ and by dragging the ⠿ grip onto a +), bypass and remove modules while the sound plays. Each change should glide, not click.
+5. Drag from Gen's output port to OUT: the dry signal adds to the processed one. Click the new cyan wire, then press Delete.
+6. Try Gain's output to its own input: refused, with a message.
+7. Ctrl+Z repeatedly: every step undoes cleanly.
+8. Reload the page: the patch returns. Export, then New, then Import: the patch returns.
