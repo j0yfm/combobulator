@@ -108,6 +108,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 
 | 2026-11-30 | M3 | 110 ✅ | 86 ✅ | 26/26 modulation + 19/19 M2A + 30/30 workspace checks ✅ (sandbox Chromium) | New: `unit/modulation` (17: shaping, scaling, mapping spaces, domain-aware evaluation, accumulation, absolute mode, clipping and range policies, discrete values, reachable range, sanitising, commands, validation and cycles with path, traversal and order, inactive connections, serialisation, saved patches), `runtime/modulation` (17: the three test patches, independent random states/phases/trajectories, shared source parameters, destination-specific settings, fades, live updates keeping state, bypass, audio-rate interpolation, discrete hysteresis, 30 s stability, all Agitation modes, 400 connections). Bugs found: the live drag line read a cleared reference after a drop (crashed the workspace: fixed, and an error boundary added); a clamp at a log range edge returned 19999.99999 instead of 20000; a hand-made cycle disabled every modulator in it (now only the closing connection is excluded); per-sample `pow` at modulated log parameters (now one per quantum: about 2× faster). |
 
+| 2026-11-30 | M3B | 110 ✅ | 104 ✅ | 18/18 modulator views + 26/26 modulation + 19/19 M2A + 30/30 workspace ✅ (sandbox Chromium) | New `runtime/modulators` (18): Agitation seed reproducibility (runs, Restart), seed change and free seed, all modes bounded/moving/aperiodic, Variability (interval spread), Randomness (step size), Shape, Range, Amplitude; Control curves, range/polarity/offset, shared smoothing, one macro on six destination kinds in their own units; Peak stages and level, retrigger modes, audio triggers (sensitivity, hysteresis, hold-off, off), module events, Trig in, modulated attack, per-destination probability; example patches. Bugs found: Peak's release was a full-scale rate (now time to zero); the audio trigger couldn't retrigger on hits closer than ~140 ms (now re-arms relative to the burst's peak) and then double-fired on a burst's tail (now needs a new 6 dB rise). |
+
 ## 8. What the M1A tests cover
 
 | Requested area | Where |
@@ -201,3 +203,25 @@ Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
 5. **Modulated modulator.** Import `m3-3-modulated-modulator.field.json`. Move the Control's Value: the Agitation's Rate band moves, and the pitch wandering speeds up.
 6. **Cycles.** Try dragging the Agitation's ◎ onto the Control's Value: refused with "That would create a modulation loop…".
 7. **Safety.** Bypass, duplicate and remove modulators while playing: no clicks; lines and bands update. Esc silences everything.
+
+## 12. Milestone 3B: modulation sources — coverage and test procedure
+
+| Requested test | Where (`runtime/modulators`) |
+|---|---|
+| Agitation trajectories | every mode bounded, moving, aperiodic |
+| Seed reproducibility | identical traces across runs and after Restart; Seed change; Seed 0 free |
+| Variability | interval coefficient of variation 0 at 0%, > 0.25 at 100% |
+| Independent connections | per-destination traces uncorrelated (also in the example patch) |
+| Control scaling, range, mapping | curve tests; min/max/inverted/polarity/offset; six destination kinds in octaves, dB, ms, Hz |
+| Peak triggering | button, audio (sensitivity, hysteresis, hold-off), events, Trig in, clock with per-destination probability |
+| Retrigger | restart drops to 0, legato continues, ignore keeps the running envelope |
+| Envelope | stage timings, sustain, release from sustain, shape, peak level |
+| Modulator parameter modulation | Control → Peak attack (rise time 20 → 160 ms) |
+| Connection behaviour | example patches load cleanly, run finite; audio Peak follows the Pulse bursts one-for-one |
+
+**Example patches** (`tests/fixtures/patches/`, load with Import): `m3b-1-agitation-field` (seeded Agitation, six destinations with their own rate, phase, smoothing), `m3b-2-macro` (one Control: pitch, level, delay time, delay tone, modulation rate, stepped playback rate), `m3b-3-peak-triggers` (a Pulse Peak makes Gen burst; a Peak follows those bursts from its Trig input; a Peak fires on Play's loop wraps once you load a file; a Peak fires from an Agitation through Trig in).
+
+### Manual test procedure (M3B)
+1. **Agitation.** Import `m3b-1-agitation-field`, Start. The scope shows the source (white) and six coloured trails that move differently. Change Mode, Randomness and Shape and watch the scope. Press Restart twice: the same movement replays (Seed 23). Set Seed to 0 and Restart: different every time. Set Range to positive: all trails stay above the centre line.
+2. **Control.** Import `m3b-2-macro`. Drag the big Macro fader slowly: pitch rises, the delay shortens and darkens, the Agitation speeds up and Play's speed steps (load a file into Play to hear it). Try Mapping S-curve vs exponential and watch the curve; switch Polarity to bipolar (the centre becomes neutral) and add Offset.
+3. **Peak.** Import `m3b-3-peak-triggers`. "Pulse" fires on its clock and makes Gen burst; "Peak (audio)" flashes with each burst; its meter shows the input against the yellow threshold line, so raise Sensitivity or Hold-off and hear it react. Load a short file into Play: "Peak (events)" flashes on each loop wrap. "Peak (Trig in)" fires when its Agitation rises. Try Retrigger restart / legato / ignore while pressing Trigger quickly.

@@ -34,6 +34,8 @@ export interface ModOutputSpec {
   label: string;
   /** Native output range: bipolar −1..1 or unipolar 0..1 (the UI uses it to draw modulation ranges). */
   polarity: 'bipolar' | 'unipolar';
+  /** When set, this enum parameter (0 = unipolar, 1 = bipolar) chooses the polarity at run time (Control). */
+  polarityParam?: string;
 }
 
 /** A fixed-size telemetry channel the kernel publishes (play position, spectrum frame and so on). */
@@ -78,6 +80,8 @@ export interface ModuleDescriptor {
   modOutputs: readonly ModOutputSpec[];
   assetSlots: readonly AssetSlotSpec[];
   telemetry: readonly TelemetrySpec[];
+  /** Events the module emits that other modules (Peak) can listen to, such as Play's 'loop-wrap'. */
+  events?: readonly string[];
   channels: ChannelBehavior;
 
   /** Default config, such as { components: 8 } or { fftSize: 2048 }. */

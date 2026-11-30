@@ -67,6 +67,7 @@ export const playDescriptor: ModuleDescriptor = {
   outputs: [{ id: 'out', label: 'Out', role: 'main' }],
   modOutputs: [],
   assetSlots: [{ id: 'sample', label: 'Audio file', kind: 'audio' }],
+  events: ['loop-wrap', 'play-stop'],
   telemetry: [
     { key: PLAY_TELEMETRY.position, id: 'position', kind: 'scalar', maxHz: 30 },
     { key: PLAY_TELEMETRY.playing, id: 'playing', kind: 'scalar', maxHz: 30 },

@@ -216,22 +216,33 @@ Rates: ≤ 30 Hz frames, only while the module is visible (subscription-based).
 
 ---
 
-## 10. Agitation [Ref §10] ✅ M3
+## 10. Agitation [Ref §10] ✅ M3B
 
-**As implemented** (`src/modules/modulators/agitation/`). Source parameters (shared): mode, rate (log 0.01–50 Hz), depth, smooth, variability, distribution (uniform / gaussian / bimodal / heavy-tailed), bias (toward the centre or the extremes). Per instance: its own xoshiro128** stream (seeded from the connection seed and lane), value, glide targets and progress, four OU states, filter state, burst/hold state, rate walk, phase and rate ×. Output −1..1 × depth, evaluated once per quantum.
+**As implemented** (`src/modules/modulators/agitation/`). Output −1..1, evaluated once per quantum per instance:
+`trajectory (mode) → Shape → Range → × Amplitude`.
 
-| Mode | As built |
+**Shared source parameters** (append-only order): Mode, Rate (log 0.01–50 Hz), Amplitude (`depth`), Smoothness, Variability, Distribution, Shape (`bias`), Randomness, Range, Seed.
+**Per instance** (one per connection, plus the source's own preview): its own xoshiro128** stream, value, glide endpoints and progress, interval length, four OU states, filter state, burst/hold state, rate walk, phase and rate ×, and the restart generation it was seeded for.
+
+| Mode (UI label) | Trajectory |
 |---|---|
-| wander | Ornstein–Uhlenbeck, θ = 2π·rate, stationary sd ≈ 0.45, then a one-pole (Smooth) |
-| walk | random walk, step ∝ √(rate·dt), reflected at ±1 |
-| glide | new target every 1/rate·(1 ± 0.9·variability) s, eased between linear and smoothstep by Smooth; phase = progress into the first interval |
-| noise | random draws through a one-pole at `rate`, gain-normalised |
-| drift | four OU processes at rate, rate/4, rate/16, rate/64, weighted 1/(k+1) |
-| intermittent | alternating holds and bursts (fast OU) of random length |
-| agitate | Poisson jumps (heavy-tailed draws), fast decay, fine jitter |
-| pulse-rate | glide whose rate random-walks ±2 octaves (Variability) |
+| smooth wander | Ornstein–Uhlenbeck, θ = 2π·rate, stationary sd ≈ 0.45, then a one-pole (Smoothness) |
+| random walk | step ∝ √(rate·dt), reflected at ±1 |
+| interpolated random | new target every 1/rate·(1 ± 0.9·Variability) s, eased between linear and smoothstep by Smoothness; Phase = progress into the first interval |
+| noise | random values through a one-pole at `rate`, gain-normalised |
+| slow drift | four OU processes at rate, rate/4, rate/16, rate/64, weighted 1/(k+1) |
+| intermittent | alternating holds and bursts (fast OU) of random length (Variability) |
+| rapid agitation | Poisson jumps of random size, fast decay, fine jitter |
+| variable rate | interpolated random whose rate random-walks ±2 octaves (Variability) |
 
-*Differences from the plan below:* rate floor 0.01 Hz (not 0.001); "amplitude" is Depth; "randomness" and "range" are folded into Variability and Depth; no separate seed parameter (every connection is seeded, so a patch is always reproducible).
+- **Randomness:** how far each new random step departs from the current value. New targets are `cur + r·(draw − cur)` (interpolated, noise, variable rate); diffusion and jump sizes scale with `0.15 + 0.85·r` (wander, walk, drift, intermittent, agitation). 100% = independent values; low = small, correlated steps.
+- **Distribution:** uniform, gaussian (Irwin–Hall), bimodal (two clusters near ±0.6), heavy-tailed (folded Cauchy).
+- **Shape:** output `sign(x)|x|^(2^(−2·shape))`: − rounds toward the centre, + pushes toward the extremes.
+- **Range:** bipolar −1…1, positive 0…1, negative −1…0 (before Amplitude).
+- **Seed:** instance seed = mix(Seed, connection seed), so with any Seed ≥ 1 every destination's trajectory is reproducible (and distinct from the others); Seed 0 = free (fresh entropy at each start). Changing Seed or pressing Restart (command `restart`) re-seeds every instance and the preview at the next step. Default Seed 1, so patches are reproducible unless you choose otherwise.
+- Nothing is periodic: there's no table and no fixed period; the PRNG period is 2¹²⁸ − 1.
+
+*Differences from the reference:* rate floor 0.01 Hz (not 0.001); "range" is a choice of output range rather than a separate excursion (Amplitude scales).
 
 ### Original plan
 
@@ -256,9 +267,13 @@ Rates: ≤ 30 Hz frames, only while the module is visible (subscription-based).
 
 ---
 
-## 11. Control [Ref §11] ✅ M3
+## 11. Control [Ref §11] ✅ M3B
 
-**As implemented:** value, min, max, curve (−1..1: |v|^(2^(2c))), glide (shared one-pole, ms). Output unipolar `curve(lerp(min, max, glided value))`; all per-destination shaping happens on the connections. MIDI learn and the XY pad are not built yet.
+**As implemented:** `value → Smoothing (shared one-pole) → Mapping(Scaling) → lerp(Min, Max) → Polarity → + Offset → clamp`.
+- **Mapping** (`map.ts`, shared by kernel and view): linear (with a power bend `u^(2^(2c))`), exponential `(e^(a·u) − 1)/(e^a − 1)`, a ∈ 1…8; logarithmic `ln(1 + a·u)/ln(1 + a)`; S-curve `½ + ½·tanh(k(u − ½))/tanh(k/2)`, k ∈ 2…14; steps (2…16 levels). **Scaling** (−1…1) sets each curve's strength.
+- **Min/Max** in 0…1 (Min > Max inverts). **Polarity** unipolar 0…1 or bipolar −1…1 (Value ½ = centre); the source's native polarity follows this parameter at run time (`ModOutputSpec.polarityParam`), so connections convert correctly. **Offset** −1…1, then clamped to the output range.
+- Destination-specific scaling and mapping are the connection's: one Control can raise a frequency by octaves, a gain by dB, shorten a delay time in octaves, darken a filter, speed up an Agitation and step a playback rate, each with its own amount, curve and mapping.
+- Not built: MIDI learn, XY pad.
 
 ### Original plan
 
@@ -266,11 +281,25 @@ Source parameters: macro value (0..1), minimum, maximum (the source output range
 
 ---
 
-## 12. Peak [Ref §12] ✅ M3 (triggers: manual and clock)
+## 12. Peak [Ref §12] ✅ M3B
 
-**As implemented:** attack (0.5 ms–10 s, log), hold, decay, sustain level, gate (time the sustain is held, since there's no held gate input yet), release, curve (one shape for the whole envelope: level^(2^(2c))), retrigger restart / legato, variation (per trigger, per instance: stage times × 1 ± 0.5·variation). **Triggers:** the Trigger button (a module command; fires every instance) and an internal clock **per instance**: its own phase (the connection's Phase), rate (clock rate × the connection's Rate ×), probability draws and jitter from its own PRNG. Output unipolar 0..1.
+**Envelope** (per instance): attack (0.5 ms–10 s, log; full-scale rise time) → hold → decay (time from the peak to Sustain) → sustain for Gate (there's no held gate input) → release (time from the current level to zero) × **Peak level**. **Shape** (−1…1) bends the whole contour: `level^(2^(2·shape))`. **Variation** scales every stage time by `1 ± 0.5·variation`, drawn per instance at each trigger.
 
-*Not yet built:* audio sidechain, module-event and modulation-threshold triggers; ignore-while-active and cycle retrigger modes; per-stage curves.
+**Retrigger:** restart (from zero), legato (rise from the current level, no jump), ignore (triggers during a running envelope are ignored).
+
+**Trigger sources** (events; nothing is polled):
+| Source | How |
+|---|---|
+| user | Trigger button → module command `trigger`; fires every instance (ignores Probability) |
+| audio | the **Trig** sidechain input (any audio output can be wired to it). Envelope follower (instant attack, 25 ms release) against a threshold of −60·Sensitivity dBFS. Re-arms 6 dB below the threshold, or 12 dB below the burst's peak, in which case the next onset must rise 6 dB above the re-arm level; plus a Hold-off time. The analysis runs in the audio pass; the trigger acts at the next quantum (2.7 ms) |
+| module events | `config.listen` = a module ID, `config.listenEvent` = an event kind or any. Play emits `loop-wrap` and `play-stop` (`ModuleDescriptor.events`). The runtime forwards a module's emitted events right after it runs |
+| modulation | the **Trig in** parameter: a rise through 0.6 after being below 0.4 fires. Connect any modulator to it (Agitation, Control, another Peak) |
+| clock | per instance: own phase, rate × the connection's Rate ×, jitter (±0.9·Jitter of a period) |
+Every trigger except the button passes each instance's own **Probability** draw, so one Peak can fire its destinations in related but different rhythms.
+
+**Source telemetry:** follower level, threshold, shared trigger count, audio on (drawn as the input meter and the trigger flash).
+
+*Not built:* ignore/cycle-while-held modes (no held gate input yet), per-stage curves, per-lane triggering (M6).
 
 ### Original plan
 

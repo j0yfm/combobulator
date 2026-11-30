@@ -259,6 +259,13 @@ Sources tick at control rate (once per quantum: 375 Hz at 48 kHz). Audio-rate de
 ### 7.7 Visualisation data path [Ref §10.7, §13.10]
 The UI draws only what the engine reports: the glowing dot on a modulated control is the effective value from `modActivity`; editor and destination-list meters show `modConnValues`. The reachable band is computed on the main thread with the same maths (`modulationRange`).
 
+**Source views (M3B).** Each source also runs a **preview instance** (seeded from the module, connected to nothing), ticked once per quantum after `beginStep`. Its values since the last report are sent as `modSourceHist` (about 12 per report at 30 Hz, so the scope has quantum resolution, ~2.7 ms); the AudioEngine keeps the last 1,024 per modulator (`getModSourceHistory`). Each connection's native value (`modConnRaw`) drives the destination trails, and `sourceStats` (up to four values per source) feeds Peak's input meter and trigger flash. All drawing happens on the shared animation frame from these copies; the audio thread only fills small preallocated buffers.
+
+### 7.7b Sources' audio and event inputs (M3B)
+- **Sidechain:** a modulator with input ports (Peak's `trig`, role `sidechain`, so auto-routing ignores it) gets a `ModulatorSidechain` DSP stand-in in the audio graph; its `process()` hands the input bus to the source's `processSidechain`. The analysis acts at the next modulation pass (one quantum later).
+- **Module events:** after each module runs, the engine passes its emitted events to `ModulationRuntime.moduleEvents()`, which delivers them to every source whose config `listen` names that module (filtered by `listenEvent`). Modules declare their events in `ModuleDescriptor.events` (Play: `loop-wrap`, `play-stop`), which the UI lists.
+- **Run-time polarity:** a source's `nativePolarity` is read after every `beginStep`, so Control's Polarity parameter changes how connections convert its value; the descriptor's `polarityParam` tells the UI which parameter decides it.
+
 ### 7.8 Not yet implemented (documented, not simplified away)
 - **Per-channel instances** (`perChannel`): the flag is stored; per-lane values arrive with the multichannel milestone (M6).
 - **True audio-rate sources** (`renderConnection`): every source is control-rate with interpolation.
@@ -520,3 +527,7 @@ JSON `atelier-field/patch`, schema 1, pretty-printed. `parsePatch` runs the migr
 ## 23. Milestone 3: modulation engine
 
 See §7 for the design as built. Files added: `src/core/modulation/{math,graph,connection}.ts`, `src/audio/modulation/ModulationRuntime.ts`, `src/modules/modulators/{agitation,control,peak}/`, `src/ui/modulation/*`, `src/ui/panels/ErrorBoundary.tsx`; test patches in `tests/fixtures/`. Changed: `ModuleParams` (accumulators, interpolation, hysteresis), `EngineRuntime` (runs the modulation pass, routes modulator commands, telemetry), `compileGraph` (modulation order), `EngineSync` (`updateModulation` fast path), `AudioEngine` (`updateModulation`, `getModulatedValue`, `getModConnValue`), `ParamField` (modulation target and band), the patch loader (validated modulation).
+
+## 24. Milestone 3B: modulation sources
+
+Agitation (Randomness, Range, Shape on the output, Seed with reproducible per-destination seeding and Restart), Control (mapping curves, polarity, offset, shared smoothing) and Peak (peak level, ignore mode, audio-sidechain, module-event and Trig-in triggers, per-destination probability) as described in DSP_NOTES §10–12. Engine additions (§7.7, §7.7b): preview instance and source telemetry, sidechain stand-in, module-event routing, run-time polarity. New UI: `SourceScope` (source trajectory plus destination trails), Control's macro fader, output meter and response curve, and Peak's contour, activity scope, input meter and trigger-source panel. Parameter lists are append-only, so earlier patches load unchanged.

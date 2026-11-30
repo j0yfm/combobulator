@@ -10,6 +10,7 @@
  * Allocation happens only while handling messages (between quanta) and in
  * rare structural clean-ups (an edge finished fading out; see #rebuildOrder).
  */
+import type { JsonObject } from '../../types/common.ts';
 import type { ModulatorKernel } from '../../types/modulation.ts';
 import { ModulationRuntime, type ModHostModule } from '../modulation/ModulationRuntime.ts';
 import type { CompiledGraph, CompiledModule } from '../../types/graph.ts';
@@ -92,6 +93,7 @@ class RtModule implements ModHostModule {
   peak: Float32Array = new Float32Array(2);
   /** Asset-table index currently attached per asset slot. */
   assetIdx: Record<string, number> = {};
+  config: Readonly<JsonObject>;
 
   constructor(cm: CompiledModule, desc: ModuleDescriptor, kernel: DspKernel, params: ModuleParams) {
     this.id = cm.id;
@@ -100,6 +102,7 @@ class RtModule implements ModHostModule {
     this.kernel = kernel;
     this.params = params;
     this.configKey = JSON.stringify(cm.config);
+    this.config = cm.config;
     this.seed = cm.seed;
     this.block = {
       frames: 0,
@@ -494,6 +497,7 @@ export class EngineRuntime {
           m.params = params;
           m.block.params = params;
           m.configKey = key;
+          m.config = cm.config;
           m.allocateBuses(this.#channels, this.maxFrames);
           this.#guard(m, () => m!.kernel.configure(this.#kernelContext(cm, desc, params)));
         }
@@ -581,7 +585,8 @@ export class EngineRuntime {
     let kernel = this.#registry.createKernel(cm.type);
     let faulted = false;
     if (!kernel && desc.category === 'modulator') {
-      kernel = new SilentKernel(); // no audio: its source runs in the ModulationRuntime
+      // No audio output: the source runs in the ModulationRuntime; this proxy only feeds it sidechain audio.
+      kernel = new ModulatorSidechain(this.#mod, cm.id);
     } else if (!kernel) {
       kernel = new SilentKernel();
       faulted = true;
@@ -703,6 +708,7 @@ export class EngineRuntime {
     for (let i = 0; i < this.#order.length; i++) {
       const m = this.#order[i]!;
       this.#runModule(m, frames);
+      if (m.emitted.count > 0) this.#mod.moduleEvents(m.id, m.emitted);
       const out = m.outputs[0];
       if (out) {
         const pk = m.peak;
@@ -948,6 +954,8 @@ export class EngineRuntime {
     });
     const modActivity = new Float64Array(act);
     const modConnValues = this.#mod.connectionValues();
+    const modConnRaw = this.#mod.connectionRaw();
+    const { hist: modSourceHist, stats: modSourceStats } = this.#mod.drainSourceTelemetry((id) => indexOf.get(id));
     const lanes = this.#channels;
     const moduleLevels = new Float32Array(this.#planModules.length * lanes);
     this.#planModules.forEach((m, i) => {
@@ -975,8 +983,11 @@ export class EngineRuntime {
         moduleScalars,
         modActivity,
         modConnValues,
+        modConnRaw,
+        modSourceHist,
+        modSourceStats,
       },
-      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer, moduleScalars.buffer, modActivity.buffer, modConnValues.buffer],
+      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer, moduleScalars.buffer, modActivity.buffer, modConnValues.buffer, modConnRaw.buffer, modSourceHist.buffer, modSourceStats.buffer],
     );
     this.#clipMask = 0;
     this.#cpuPeak = 0;
@@ -1024,6 +1035,23 @@ function kahn(nodes: RtModule[], idx: Map<RtModule, number>, edges: RtEdge[]): R
 }
 
 /** Placeholder kernel for unknown types: outputs silence, and the module is marked faulted. */
+/** DSP stand-in for a modulator: forwards its input audio to the source's sidechain. */
+class ModulatorSidechain implements DspKernel {
+  readonly latencyFrames = 0;
+  #mod: ModulationRuntime;
+  #id: string;
+  constructor(mod: ModulationRuntime, id: string) {
+    this.#mod = mod;
+    this.#id = id;
+  }
+  init(): void {}
+  configure(): void {}
+  reset(): void {}
+  process(block: ProcessBlock): void {
+    if (block.inputs.length) this.#mod.processSidechain(this.#id, block);
+  }
+}
+
 class SilentKernel implements DspKernel {
   readonly latencyFrames = 0;
   init(): void {}

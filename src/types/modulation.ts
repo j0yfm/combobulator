@@ -146,6 +146,12 @@ export interface ModulatorKernel<C = unknown> {
   /** Optional audio sidechain (Peak). Runs in the audio pass; its results take effect the next step. */
   processSidechain?(block: ProcessBlock): void;
 
+  /** An event from the module this source listens to (Peak: Play's loop-wrap and so on). */
+  handleModuleEvent?(kind: string, value: number): void;
+
+  /** Up to four source-level values for the UI (Peak: input level, threshold, trigger count). */
+  sourceStats?(out: Float32Array): void;
+
   serializeSourceState?(): JsonValue;
   restoreSourceState?(state: JsonValue): void;
   /** Connection state is serialisable so a reloaded patch can resume trajectories exactly. */

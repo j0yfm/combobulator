@@ -126,6 +126,15 @@ export type EngineReport =
        * in plan order (CompiledGraph.modConnections), in units of the destination span (−1..1 typical).
        */
       modConnValues?: Float32Array;
+      /** Each connection's native source value (before shaping), plan order: what the source itself is doing. */
+      modConnRaw?: Float32Array;
+      /**
+       * Each modulator's preview trajectory since the last report, one value per quantum:
+       * flattened [source plan index, count, v1 … v_count] records.
+       */
+      modSourceHist?: Float32Array;
+      /** Source-level stats: [source plan index, s0, s1, s2, s3] records (Peak: input level, threshold, triggers). */
+      modSourceStats?: Float32Array;
       /** Kernel telemetry values (writeTelemetry), as [module index, key, value] triples. */
       moduleScalars?: Float64Array;
     }

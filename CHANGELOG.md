@@ -4,6 +4,20 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.5.0 — 2026-11-30 — Milestone 3B: modulation sources
+#### Added
+- **Agitation:** Randomness (step size from correlated to independent), Range (bipolar / positive / negative), Shape now acts on the output, **Seed** (reproducible per-destination trajectories; 0 = free) with a **Restart** button; mode names as in the brief (smooth wander, random walk, interpolated random, noise, slow drift, intermittent, rapid agitation, variable rate); a scope showing the source's movement and each destination's own trail.
+- **Control:** Mapping (linear / exponential / logarithmic / S-curve / steps) with Scaling, Polarity (unipolar / bipolar, followed by connections at run time), Offset; a large Macro fader, live output meter and response-curve display.
+- **Peak:** Peak level; Retrigger *ignore*; trigger sources: the **Trig audio input** (follower, Sensitivity threshold, hysteresis, Hold-off), **module events** (listen to Play's loop wraps or stops), **Trig in** (fire from any modulator), plus the button and the per-destination clock; Probability now applies per destination to every non-button trigger. Envelope contour, activity scope, input meter with threshold, trigger flash and a trigger-source panel.
+- Engine: per-source preview instance and source telemetry (`modSourceHist`, `modSourceStats`, `modConnRaw`); sidechain audio and module-event routing to modulators; run-time source polarity.
+- Three example patches (`m3b-1-agitation-field`, `m3b-2-macro`, `m3b-3-peak-triggers`).
+- 18 new tests (214 total) and an 18-check browser script for the modulator views.
+
+#### Changed
+- Peak's Release is now the time from the current level to zero (it was a full-scale rate, so releasing from a sustain of 50% took half the time).
+- Peak's audio trigger re-arms relative to each burst's peak, so close hits retrigger while a decaying tail doesn't.
+- Parameter labels: Agitation depth → Amplitude, smooth → Smoothness, bias → Shape; Control curve → Scaling, glide → Smoothing (IDs unchanged; saved patches load as before).
+
 ### 0.4.0 — 2026-11-30 — Milestone 3: polyadic modulation engine
 #### Added
 - **Modulation engine** (ARCHITECTURE §7): a separate subsystem (pure model, maths and graph in `core/modulation`, audio-thread runtime in `audio/modulation`) with source registration, per-connection instances, accumulation, parameter-aware mapping, modulating modulators, validation with cycle detection, live settings updates, fades, serialisation and restoration.

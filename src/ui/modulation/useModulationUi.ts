@@ -36,7 +36,10 @@ export function useModulationUi(doc: PatchDocument, registry: DescriptorRegistry
     const m = new Map<string, ModPolarity>();
     for (const x of doc.graph.modules) {
       const d = registry.get(x.type);
-      if (d?.category === 'modulator') m.set(x.id, d.modOutputs[0]?.polarity ?? 'bipolar');
+      if (d?.category !== 'modulator') continue;
+      const out = d.modOutputs[0];
+      const pp = out?.polarityParam;
+      m.set(x.id, pp ? ((x.params[pp] ?? 0) >= 0.5 ? 'bipolar' : 'unipolar') : (out?.polarity ?? 'bipolar'));
     }
     return m;
   }, [doc.graph.modules, registry]);

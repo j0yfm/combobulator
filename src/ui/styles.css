@@ -284,3 +284,31 @@ body.dragging-module .slot { pointer-events: auto; }
   .mod-editor { left: 4px !important; right: 4px; width: auto; top: auto !important; bottom: 4px; max-height: 70vh !important; }
 }
 .ui-error { margin: 16px; padding: 12px; border: 1px solid var(--danger, #e05a4a); border-radius: 6px; display: grid; gap: 8px; justify-items: start; }
+
+/* Milestone 3B: modulator views */
+.source-scope { display: block; width: 100%; border: 1px solid #222; border-radius: 3px; background: #0d0d0f; }
+.scope-block { padding-bottom: 0; }
+.scope-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.macro-fader .fader { height: 34px; }
+.macro-fader .fader-label, .macro-fader .fader-value { top: 8px; font-size: 13px; }
+.macro-out { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; }
+.macro-meter { position: relative; height: 8px; background: #1b1b1f; border-radius: 4px; overflow: hidden; }
+.macro-meter > span { position: absolute; top: 0; bottom: 0; background: var(--accent); }
+.macro-num { font-variant-numeric: tabular-nums; min-width: 4.5em; text-align: right; color: var(--accent); font-weight: 600; }
+.macro-curve { width: 100%; height: 54px; background: #0d0d0f; border: 1px solid #222; border-radius: 3px; }
+.macro-curve path { fill: none; stroke: #8a8a90; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.macro-curve .axis { stroke: #2c2c32; vector-effect: non-scaling-stroke; }
+.macro-curve .pos { stroke: #3a3a42; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+.macro-curve circle { fill: var(--accent); }
+.peak-top { padding-bottom: 0; }
+.env-contour { width: 100%; height: 46px; background: #0d0d0f; border: 1px solid #222; border-radius: 3px; }
+.env-contour path { fill: rgba(232, 184, 74, 0.12); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.trigger-btn.flash { animation: trig-flash 0.25s ease-out; }
+@keyframes trig-flash { from { background: var(--accent); color: #111; } to { background: transparent; } }
+.trig-src { display: grid; gap: 4px; padding-top: 4px; }
+.trig-meter { position: relative; height: 6px; background: #1b1b1f; border-radius: 3px; overflow: hidden; }
+.trig-meter .lvl { position: absolute; left: 0; top: 0; bottom: 0; background: #5fb3d9; }
+.trig-meter .thr { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--accent); }
+.segmented { min-width: 0; }
+.segmented .seg-label { flex-shrink: 0; }
+.segmented button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }

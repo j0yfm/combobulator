@@ -1,0 +1,659 @@
+{
+  "format": "atelier-field/patch",
+  "schemaVersion": 1,
+  "id": "patch_317452f7",
+  "name": "M3B example 3: Peak triggers (audio, events, modulation)",
+  "createdAt": 1796080087933,
+  "modifiedAt": 1796080087934,
+  "appVersion": "0.4.0",
+  "audio": {
+    "channels": 2,
+    "inputMap": {
+      "kind": "auto",
+      "expansion": "duplicate",
+      "reduction": "fold"
+    },
+    "outputMap": {
+      "kind": "auto",
+      "expansion": "duplicate",
+      "reduction": "fold"
+    }
+  },
+  "graph": {
+    "modules": [
+      {
+        "id": "peak_be94365a",
+        "type": "peak",
+        "version": 1,
+        "name": "Pulse",
+        "config": {
+          "listen": "",
+          "listenEvent": ""
+        },
+        "params": {
+          "attack": 2,
+          "hold": 0,
+          "decay": 120,
+          "sustain": 0,
+          "gate": 1,
+          "release": 30,
+          "curve": 0.3,
+          "clock": 1,
+          "clockRate": 2.5,
+          "probability": 0.75,
+          "jitter": 0.3,
+          "variation": 0,
+          "retrigger": 1,
+          "level": 1,
+          "sensitivity": 0.5,
+          "holdoff": 80,
+          "trigIn": 0,
+          "audio": 1
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 1285243900
+      },
+      {
+        "id": "peak_40cb60cc",
+        "type": "peak",
+        "version": 1,
+        "name": "Peak (audio)",
+        "config": {
+          "listen": "",
+          "listenEvent": ""
+        },
+        "params": {
+          "attack": 2,
+          "hold": 0,
+          "decay": 180,
+          "sustain": 0,
+          "gate": 1,
+          "release": 60,
+          "curve": 0.3,
+          "clock": 0,
+          "clockRate": 1,
+          "probability": 1,
+          "jitter": 0,
+          "variation": 0,
+          "retrigger": 1,
+          "level": 1,
+          "sensitivity": 0.5,
+          "holdoff": 80,
+          "trigIn": 0,
+          "audio": 1
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 1125078758
+      },
+      {
+        "id": "peak_61362b80",
+        "type": "peak",
+        "version": 1,
+        "name": "Peak (events)",
+        "config": {
+          "listen": "play_a00b7e77",
+          "listenEvent": "loop-wrap"
+        },
+        "params": {
+          "attack": 1,
+          "hold": 0,
+          "decay": 120,
+          "sustain": 0,
+          "gate": 1,
+          "release": 30,
+          "curve": 0.3,
+          "clock": 0,
+          "clockRate": 1,
+          "probability": 1,
+          "jitter": 0,
+          "variation": 0,
+          "retrigger": 1,
+          "level": 1,
+          "sensitivity": 0.5,
+          "holdoff": 80,
+          "trigIn": 0,
+          "audio": 1
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 3588234411
+      },
+      {
+        "id": "agitation_e504612a",
+        "type": "agitation",
+        "version": 1,
+        "name": "Trigger source",
+        "config": {},
+        "params": {
+          "mode": 0,
+          "rate": 3,
+          "depth": 1,
+          "smooth": 0.5,
+          "variability": 0.3,
+          "distribution": 0,
+          "bias": 0,
+          "randomness": 1,
+          "range": 1,
+          "seed": 9
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 3558633404
+      },
+      {
+        "id": "peak_aa9bdb71",
+        "type": "peak",
+        "version": 1,
+        "name": "Peak (Trig in)",
+        "config": {
+          "listen": "",
+          "listenEvent": ""
+        },
+        "params": {
+          "attack": 30,
+          "hold": 0,
+          "decay": 300,
+          "sustain": 0,
+          "gate": 1,
+          "release": 50,
+          "curve": 0.3,
+          "clock": 0,
+          "clockRate": 1,
+          "probability": 1,
+          "jitter": 0,
+          "variation": 0,
+          "retrigger": 1,
+          "level": 1,
+          "sensitivity": 0.5,
+          "holdoff": 80,
+          "trigIn": 0,
+          "audio": 1
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 1248398848
+      },
+      {
+        "id": "play_a00b7e77",
+        "type": "play",
+        "version": 1,
+        "name": "Play",
+        "config": {},
+        "params": {
+          "gain": 0,
+          "speed": 1,
+          "reverse": 0,
+          "loop": 1,
+          "start": 0,
+          "loopStart": 0,
+          "loopEnd": 0.25,
+          "xfade": 10,
+          "scan": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {
+          "sample": null
+        },
+        "snapshots": [],
+        "seed": 3718873813
+      },
+      {
+        "id": "gen-1",
+        "type": "gen",
+        "version": 1,
+        "name": "Gen 1",
+        "config": {
+          "components": 8
+        },
+        "params": {
+          "gain": -24,
+          "spread": 0,
+          "headroom": 1,
+          "detune": 0,
+          "component[0].on": 1,
+          "component[0].wave": 2,
+          "component[0].freq": 220,
+          "component[0].ratio": 1,
+          "component[0].ref": 0,
+          "component[0].fine": 0,
+          "component[0].amp": -12,
+          "component[0].phase": 0,
+          "component[0].width": 0.5,
+          "component[0].pos": 0.5,
+          "component[1].on": 0,
+          "component[1].wave": 0,
+          "component[1].freq": 220,
+          "component[1].ratio": 1,
+          "component[1].ref": 0,
+          "component[1].fine": 0,
+          "component[1].amp": -12,
+          "component[1].phase": 0,
+          "component[1].width": 0.5,
+          "component[1].pos": 0.5,
+          "component[2].on": 0,
+          "component[2].wave": 0,
+          "component[2].freq": 330,
+          "component[2].ratio": 1,
+          "component[2].ref": 0,
+          "component[2].fine": 0,
+          "component[2].amp": -12,
+          "component[2].phase": 0,
+          "component[2].width": 0.5,
+          "component[2].pos": 0.5,
+          "component[3].on": 0,
+          "component[3].wave": 0,
+          "component[3].freq": 440,
+          "component[3].ratio": 1,
+          "component[3].ref": 0,
+          "component[3].fine": 0,
+          "component[3].amp": -12,
+          "component[3].phase": 0,
+          "component[3].width": 0.5,
+          "component[3].pos": 0.5,
+          "component[4].on": 0,
+          "component[4].wave": 0,
+          "component[4].freq": 550,
+          "component[4].ratio": 1,
+          "component[4].ref": 0,
+          "component[4].fine": 0,
+          "component[4].amp": -12,
+          "component[4].phase": 0,
+          "component[4].width": 0.5,
+          "component[4].pos": 0.5,
+          "component[5].on": 0,
+          "component[5].wave": 0,
+          "component[5].freq": 660,
+          "component[5].ratio": 1,
+          "component[5].ref": 0,
+          "component[5].fine": 0,
+          "component[5].amp": -12,
+          "component[5].phase": 0,
+          "component[5].width": 0.5,
+          "component[5].pos": 0.5,
+          "component[6].on": 0,
+          "component[6].wave": 0,
+          "component[6].freq": 770,
+          "component[6].ratio": 1,
+          "component[6].ref": 0,
+          "component[6].fine": 0,
+          "component[6].amp": -12,
+          "component[6].phase": 0,
+          "component[6].width": 0.5,
+          "component[6].pos": 0.5,
+          "component[7].on": 0,
+          "component[7].wave": 0,
+          "component[7].freq": 880,
+          "component[7].ratio": 1,
+          "component[7].ref": 0,
+          "component[7].fine": 0,
+          "component[7].amp": -12,
+          "component[7].phase": 0,
+          "component[7].width": 0.5,
+          "component[7].pos": 0.5
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 1375190619
+      },
+      {
+        "id": "gain-1",
+        "type": "gain",
+        "version": 1,
+        "name": "Gain 1",
+        "config": {
+          "laneControls": 8
+        },
+        "params": {
+          "input": 0,
+          "gain": -6,
+          "balance": 0,
+          "width": 1,
+          "rotate": 0,
+          "invert": 0,
+          "mix": 1,
+          "lane[0].trim": 0,
+          "lane[0].mute": 0,
+          "lane[1].trim": 0,
+          "lane[1].mute": 0,
+          "lane[2].trim": 0,
+          "lane[2].mute": 0,
+          "lane[3].trim": 0,
+          "lane[3].mute": 0,
+          "lane[4].trim": 0,
+          "lane[4].mute": 0,
+          "lane[5].trim": 0,
+          "lane[5].mute": 0,
+          "lane[6].trim": 0,
+          "lane[6].mute": 0,
+          "lane[7].trim": 0,
+          "lane[7].mute": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 3735707592
+      },
+      {
+        "id": "time_e7398f75",
+        "type": "time",
+        "version": 1,
+        "name": "Time",
+        "config": {
+          "taps": 4,
+          "maxSeconds": 10
+        },
+        "params": {
+          "time": 375,
+          "feedback": 0.3,
+          "lowcut": 40,
+          "hicut": 9000,
+          "drive": 0.15,
+          "diffuse": 0,
+          "cross": 0,
+          "mode": 0,
+          "glide": 150,
+          "mix": 0.4,
+          "gain": 0,
+          "tap[0].on": 1,
+          "tap[0].ratio": 0.25,
+          "tap[0].level": -3,
+          "tap[0].pos": -1,
+          "tap[0].send": 1,
+          "tap[1].on": 1,
+          "tap[1].ratio": 0.5,
+          "tap[1].level": -6,
+          "tap[1].pos": -0.33333333333333337,
+          "tap[1].send": 0.5,
+          "tap[2].on": 0,
+          "tap[2].ratio": 0.75,
+          "tap[2].level": -9,
+          "tap[2].pos": 0.33333333333333326,
+          "tap[2].send": 0.5,
+          "tap[3].on": 0,
+          "tap[3].ratio": 1,
+          "tap[3].level": -12,
+          "tap[3].pos": 1,
+          "tap[3].send": 0.5
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 2976430419
+      }
+    ],
+    "audio": [
+      {
+        "id": "a:gen-1.out>peak_40cb60cc.trig",
+        "from": {
+          "kind": "module",
+          "moduleId": "gen-1",
+          "port": "out"
+        },
+        "to": {
+          "kind": "module",
+          "moduleId": "peak_40cb60cc",
+          "port": "trig"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      },
+      {
+        "id": "chain:a:play_a00b7e77.out>gain-1.in",
+        "from": {
+          "kind": "module",
+          "moduleId": "play_a00b7e77",
+          "port": "out"
+        },
+        "to": {
+          "kind": "module",
+          "moduleId": "gain-1",
+          "port": "in"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      },
+      {
+        "id": "chain:a:gen-1.out>gain-1.in",
+        "from": {
+          "kind": "module",
+          "moduleId": "gen-1",
+          "port": "out"
+        },
+        "to": {
+          "kind": "module",
+          "moduleId": "gain-1",
+          "port": "in"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      },
+      {
+        "id": "chain:a:gain-1.out>time_e7398f75.in",
+        "from": {
+          "kind": "module",
+          "moduleId": "gain-1",
+          "port": "out"
+        },
+        "to": {
+          "kind": "module",
+          "moduleId": "time_e7398f75",
+          "port": "in"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      },
+      {
+        "id": "chain:a:time_e7398f75.out>engine-output",
+        "from": {
+          "kind": "module",
+          "moduleId": "time_e7398f75",
+          "port": "out"
+        },
+        "to": {
+          "kind": "engine-output"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      }
+    ],
+    "modulation": [
+      {
+        "id": "m:peak_be94365a>gen-1.gain",
+        "sourceId": "peak_be94365a",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gen-1",
+          "paramId": "gain"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 1,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 3708575592,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:peak_40cb60cc>time_e7398f75.feedback",
+        "sourceId": "peak_40cb60cc",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "time_e7398f75",
+          "paramId": "feedback"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.6,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 2639390982,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:peak_40cb60cc>gen-1.component[0].freq",
+        "sourceId": "peak_40cb60cc",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gen-1",
+          "paramId": "component[0].freq"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.25,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 4053265230,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:peak_61362b80>gain-1.balance",
+        "sourceId": "peak_61362b80",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gain-1",
+          "paramId": "balance"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.8,
+        "polarity": "bipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 1091434731,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:agitation_e504612a>peak_aa9bdb71.trigIn",
+        "sourceId": "agitation_e504612a",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "peak_aa9bdb71",
+          "paramId": "trigIn"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 1,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 523123377,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:peak_aa9bdb71>time_e7398f75.time",
+        "sourceId": "peak_aa9bdb71",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "time_e7398f75",
+          "paramId": "time"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.2,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 1908466062,
+        "phase": 0,
+        "rateScale": 1
+      }
+    ]
+  },
+  "snapshots": [],
+  "random": {
+    "masterSeed": 3524427125,
+    "reproducible": true
+  },
+  "assets": [],
+  "settings": {
+    "morphDurationMs": 2000,
+    "autoRoute": true
+  }
+}

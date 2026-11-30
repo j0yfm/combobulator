@@ -78,6 +78,9 @@ export interface DecodedAudio {
 
 export type TelemetryReport = Extract<EngineReport, { type: 'telemetry' }>;
 
+/** Preview values kept per modulator on the main thread (~2.7 s at 48 kHz). */
+export const SOURCE_HISTORY = 1024;
+
 export interface AudioEngineOptions {
   /** URL of the bundled engine worklet (see build/vite-plugin-audio-worklet.ts). */
   workletUrl: string;
@@ -645,8 +648,30 @@ export class AudioEngine {
     return this.#modConnValues.get(connId);
   }
 
+  /** Latest native value of a connection's own trajectory (what the source does for that destination). */
+  getModConnRaw(connId: string): number | undefined {
+    return this.#modConnRaw.get(connId);
+  }
+
+  /**
+   * A modulator's preview trajectory: the most recent values, one per render
+   * quantum (about 2.7 ms), oldest first, in a ring of SOURCE_HISTORY values.
+   * `write` counts every value ever appended, so callers can tell what's new.
+   */
+  getModSourceHistory(moduleId: string): { data: Float32Array; write: number } | undefined {
+    return this.#sourceHist.get(moduleId);
+  }
+
+  /** Source-level stats (Peak: input level, threshold, trigger count, audio on). */
+  getModSourceStats(moduleId: string): Float32Array | undefined {
+    return this.#sourceStats.get(moduleId);
+  }
+
   #modValues = new Map<string, number>();
   #modConnValues = new Map<string, number>();
+  #modConnRaw = new Map<string, number>();
+  #sourceHist = new Map<string, { data: Float32Array; write: number }>();
+  #sourceStats = new Map<string, Float32Array>();
 
   #storeModuleLevels(r: TelemetryReport): void {
     const idx = this.#index;
@@ -679,6 +704,29 @@ export class AudioEngine {
     this.#modConnValues.clear();
     const cv = r.modConnValues;
     if (cv && idx.modIndex) for (const [cid, i] of idx.modIndex) if (i < cv.length) this.#modConnValues.set(cid, cv[i]!);
+    this.#modConnRaw.clear();
+    const cr = r.modConnRaw;
+    if (cr && idx.modIndex) for (const [cid, i] of idx.modIndex) if (i < cr.length) this.#modConnRaw.set(cid, cr[i]!);
+    const sh = r.modSourceHist;
+    if (sh) {
+      for (let k = 0; k + 1 < sh.length; ) {
+        const id = byIndex[sh[k]!];
+        const n = sh[k + 1]!;
+        if (id) {
+          let h = this.#sourceHist.get(id);
+          if (!h) this.#sourceHist.set(id, (h = { data: new Float32Array(SOURCE_HISTORY), write: 0 }));
+          for (let i = 0; i < n; i++) h.data[h.write++ % SOURCE_HISTORY] = sh[k + 2 + i]!;
+        }
+        k += 2 + n;
+      }
+    }
+    const st = r.modSourceStats;
+    if (st) {
+      for (let k = 0; k + 4 < st.length; k += 5) {
+        const id = byIndex[st[k]!];
+        if (id) this.#sourceStats.set(id, st.slice(k + 1, k + 5));
+      }
+    }
   }
 
   /* ------------------------------ messaging ------------------------------ */

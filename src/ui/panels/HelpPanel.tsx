@@ -21,6 +21,9 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li>A modulated control shows a band: the <b>white tick</b> is your setting, the <b>shaded band</b> the range modulation can reach, the <b>glowing dot</b> the live value. Click <b>◈</b> to edit its connections (amount, polarity, invert, mapping, curve, offset, clip range, smoothing, phase, rate ×).</li>
         <li>Hover a modulator to see its lines; <b>Show all modulation</b> draws every line. A modulator’s card lists its destinations.</li>
         <li>Modulators can modulate other modulators. Loops are refused with an explanation.</li>
+        <li><b>Agitation</b>: never-repeating movement; the scope shows the source (white) and each destination’s own trail. Set a <b>Seed</b> to make it reproducible and <b>Restart</b> to replay.</li>
+        <li><b>Control</b>: one big Macro fader; shape it with Mapping, Scaling, Min/Max, Polarity and Offset, then scale each destination on its connection.</li>
+        <li><b>Peak</b>: an envelope fired by its Trigger button, by sound (wire any audio output into its <b>Trig</b> input; set Sensitivity), by another module’s events (Play’s loop wraps), by any modulator through <b>Trig in</b>, or by its clock.</li>
       </ul>
       <h2>Keys</h2>
       <ul>

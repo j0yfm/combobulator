@@ -28,6 +28,8 @@ import type { ModConnection, ModControlStep, ModInstanceSettings, ModPolarity, M
 import type { ParamSpec } from '../../types/parameters.ts';
 import type { ModuleParams } from '../runtime/ModuleParams.ts';
 import type { EventReader } from '../../types/events.ts';
+import type { JsonObject } from '../../types/common.ts';
+import type { ProcessBlock } from '../../types/dsp.ts';
 import { absoluteTarget, curveCode, mappingSpace, scaleShaped, shapeSource, SPACE_LIN, SPACE_NORM, SPACE_OCT, SPACE_PARAM } from '../../core/modulation/math.ts';
 
 /** What the runtime needs from an engine module. */
@@ -39,6 +41,8 @@ export interface ModHostModule {
   readonly params: ModuleParams;
   /** 0 = active, 1 = bypassed (crossfading in between). */
   readonly bypassAmount: number;
+  /** Module configuration (Peak: which module's events it listens to). */
+  readonly config: Readonly<JsonObject>;
 }
 
 export interface ModulationHost {
@@ -49,6 +53,8 @@ export interface ModulationHost {
 }
 
 const FADE_MS = 20;
+/** Preview values kept per source between telemetry reports (one per quantum). */
+const HIST = 64;
 
 const NO_EVENTS: EventReader = { count: 0, kind: () => '', offset: () => 0, value: () => 0 } as unknown as EventReader;
 
@@ -61,6 +67,17 @@ class Source {
   conns: Conn[] = [];
   faulted = false;
   native: ModPolarity;
+  /**
+   * The source's own preview instance: a trajectory nobody is connected to, so the
+   * UI can show what the source does (and what a new connection would get).
+   */
+  preview: unknown;
+  hist = new Float32Array(HIST);
+  histCount = 0;
+  stats = new Float32Array(4);
+  /** Module whose events this source receives (config.listen), and which kind ('' = any). */
+  listen = '';
+  listenEvent = '';
   constructor(host: ModHostModule, kernel: ModulatorKernel<unknown>, sampleRate: number) {
     this.id = host.id;
     this.type = host.type;
@@ -101,6 +118,8 @@ class Conn {
   dying = false;
   /** Last reported value (units of the span, × fade gain), for the UI. */
   shown = 0;
+  /** Last native source value of this instance (before shaping). */
+  raw = 0;
 
   constructor(id: string, src: Source, target: ModHostModule, paramIndex: number) {
     this.id = id;
@@ -153,13 +172,21 @@ export class ModulationRuntime {
         }
         s = new Source(h, k, this.#host.sampleRate);
         try {
-          k.init({ sampleRate: this.#host.sampleRate, maxFrames: this.#frames, channels: 1, seed: h.seed as never, layout: h.params.layout, config: {} });
+          k.init({ sampleRate: this.#host.sampleRate, maxFrames: this.#frames, channels: 1, seed: h.seed as never, layout: h.params.layout, config: h.config });
+          s.preview = k.createConnectionState(((h.seed ^ 0x5bd1e995) >>> 0) as never, 0, { phase: 0, rateScale: 1 });
         } catch (e) {
           s.faulted = true;
           this.#host.onFault(h.id, `Modulator init failed: ${(e as Error).message}`);
         }
       }
       s.host = h;
+      s.listen = typeof h.config['listen'] === 'string' ? (h.config['listen'] as string) : '';
+      s.listenEvent = typeof h.config['listenEvent'] === 'string' ? (h.config['listenEvent'] as string) : '';
+      try {
+        s.kernel.configure({ sampleRate: this.#host.sampleRate, maxFrames: this.#frames, channels: 1, seed: h.seed as never, layout: h.params.layout, config: h.config });
+      } catch {
+        /* reported on the first tick */
+      }
       s.step.params = h.params;
       s.conns = [];
       nextSources.set(h.id, s);
@@ -267,6 +294,7 @@ export class ModulationRuntime {
 
   /** Reset every instance (panic/reset). */
   reset(): void {
+    for (const s of this.#sources.values()) if (s.preview !== undefined) s.kernel.resetConnectionState(s.preview, ((s.host.seed ^ 0x5bd1e995) >>> 0) as never);
     for (const c of this.#conns) {
       if (c.src && c.state !== undefined) c.src.kernel.resetConnectionState(c.state, c.c.seed as never);
       c.y = 0;
@@ -293,6 +321,11 @@ export class ModulationRuntime {
       if (!s.faulted) {
         try {
           s.kernel.beginStep(s.step);
+          s.native = s.kernel.nativePolarity; // may follow a parameter (Control's polarity)
+          if (s.preview !== undefined) {
+            const pv = s.kernel.tickConnection(s.preview, s.step);
+            if (s.histCount < HIST) s.hist[s.histCount++] = pv - pv === 0 ? pv : 0;
+          }
         } catch (e) {
           this.#fault(s, `beginStep threw: ${(e as Error).message}`);
         }
@@ -313,6 +346,7 @@ export class ModulationRuntime {
             v = 0;
           }
         }
+        c.raw = v;
         this.#contribute(c, v, active, s.native);
       }
     }
@@ -391,6 +425,69 @@ export class ModulationRuntime {
         p.accOct[i] = p.accOct[i]! + val;
         break;
     }
+  }
+
+  /** Audio sidechain of a modulator (Peak's trigger input), called from the audio pass. */
+  processSidechain(id: string, block: ProcessBlock): void {
+    const s = this.#sources.get(id);
+    if (!s || s.faulted || !s.kernel.processSidechain) return;
+    try {
+      s.kernel.processSidechain(block);
+    } catch (e) {
+      this.#fault(s, `sidechain threw: ${(e as Error).message}`);
+    }
+  }
+
+  /** Events a module emitted this quantum: delivered to every source listening to it (they act next quantum). */
+  moduleEvents(moduleId: string, events: EventReader): void {
+    if (events.count === 0) return;
+    for (const s of this.#order) {
+      if (s.listen !== moduleId || s.faulted || !s.kernel.handleModuleEvent) continue;
+      for (let i = 0; i < events.count; i++) {
+        const kind = events.kind(i);
+        if (s.listenEvent && s.listenEvent !== kind) continue;
+        s.kernel.handleModuleEvent(kind, events.value(i));
+      }
+    }
+  }
+
+  /** True if any source listens to this module's events (lets the engine skip the call). */
+  hasListeners(moduleId: string): boolean {
+    for (const s of this.#order) if (s.listen === moduleId) return true;
+    return false;
+  }
+
+  /** Each connection's native source value, plan order. */
+  connectionRaw(): Float32Array {
+    const out = new Float32Array(this.#planConns.length);
+    for (let i = 0; i < out.length; i++) out[i] = this.#planConns[i]!.raw;
+    return out;
+  }
+
+  /** Preview history since the last call, flattened [planIndex, count, values…], and the sources' stats. */
+  drainSourceTelemetry(planIndexOf: (id: string) => number | undefined): { hist: Float32Array; stats: Float32Array } {
+    let n = 0;
+    for (const s of this.#order) n += 2 + s.histCount;
+    const hist = new Float32Array(n);
+    const stats = new Float32Array(this.#order.length * 5);
+    let k = 0;
+    this.#order.forEach((s, j) => {
+      const idx = planIndexOf(s.id) ?? -1;
+      hist[k++] = idx;
+      hist[k++] = s.histCount;
+      for (let i = 0; i < s.histCount; i++) hist[k++] = s.hist[i]!;
+      s.histCount = 0;
+      stats[j * 5] = idx;
+      if (s.kernel.sourceStats && !s.faulted) {
+        try {
+          s.kernel.sourceStats(s.stats);
+        } catch {
+          s.stats.fill(0);
+        }
+      }
+      stats.set(s.stats, j * 5 + 1);
+    });
+    return { hist, stats };
   }
 
   /** Current per-connection values in plan order (units of the span; absolute: normalised target). */
