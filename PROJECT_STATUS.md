@@ -1,9 +1,19 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-11-30, Milestone 2A (Gen, Play, Gain, Time)._
+_Last updated: 2026-11-30, Milestone 3 (polyadic modulation engine)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M3
+| Area | What exists | Where |
+|---|---|---|
+| Modulation model and maths | connections with amount, polarity, invert, curve, mapping (parameter / normalised / linear / log), mode (relative / absolute), offset, clip range, smoothing, enabled, phase, rate ×, seed; shaping, mapping spaces, accumulation, range policies, reachable-range computation | `src/types/modulation.ts`, `src/core/modulation/` |
+| Graph | destination discovery, traversal, validation (7 refusal reasons with messages), cycle detection with path, topological order, inactive-connection reporting | `src/core/modulation/graph.ts` |
+| Runtime | per-connection instances, shared source params, ordered evaluation (modulators of modulators), accumulators, fades, live updates, bypass, faults, telemetry | `src/audio/modulation/ModulationRuntime.ts`, `ModuleParams` |
+| Sources | Agitation (8 modes), Control, Peak (manual + per-destination clock) | `src/modules/modulators/` |
+| UI | handles, drag/assign, lines, parameter bands, editor, destination lists | `src/ui/modulation/` |
+| Persistence | connections serialise and restore; invalid ones set aside with warnings; undo/redo | `serialize.ts`, `PatchStore` |
 
 ## Implemented in M2A
 | Area | What exists | Where |
@@ -32,7 +42,8 @@ _Last updated: 2026-11-30, Milestone 2A (Gen, Play, Gain, Time)._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **162/162** (unit 93, runtime 69) on Node 22.
+- `npm test`: **196/196** (unit 110, runtime 86) on Node 22.
+- **M3 in Chromium (sandbox build):** 26/26 modulation checks (drag-to-connect with a live line, band and badge, live effective values, assign mode to five destinations without moving the clicked controls, lines on hover, five distinct live instance values, editor edits applied live without recompiling, undo, modulator-of-modulator, cycle and self-modulation refused with messages, Peak trigger, Show all, restore after reload, no faults or console errors), plus the M1B (30) and M2A (19) checks.
 - **M2A in Chromium (sandbox build under `/combobulator/`):** 19/19 checks: WAV and AIFF loading with metadata, playback, playhead, pause, scrub while paused, resume, file replacement, Time insertion and chaining, 120% feedback bounded, Gain meter, randomise + undo, bypass, no faults, file restored from IndexedDB after reload, no console errors. Plus the 30 M1B workspace checks.
 - Strict type check of all sources and tests. React components were checked against a minimal React type stand-in (the real `@types/react` wasn't installable in the build environment), so JSX attribute names were not type-checked here.
 - Architecture boundary check passes.
@@ -48,19 +59,25 @@ Legend: ✗ not started · ◐ partial · ✓ done
 
 | Module | Functional | Real DSP | Params work | Discoverable | Serialises | Restores | Audio tested | Mod tested | Perf | Limits documented |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Gen | ◐ (FM/AM/solo left) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
-| Play | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
-| Gain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
-| Time | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
+| Gen | ◐ (FM/AM/solo left) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ |
+| Play | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ (eligible; not individually tested) | ◐ | ✓ |
+| Gain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ |
+| Time | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ (eligible; not individually tested) | ◐ | ✓ |
 | Band, Pitch, Comb, Viz | ✗ | | | | | | | | | |
-| Agitation, Control, Peak | ✗ | | | | | | | | | |
+| Agitation | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Control | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Peak | ◐ (manual + clock triggers) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 **Gen: what's left:** audio-rate FM/AM/PM between components and from a sidechain input (Ref §2.8–2.9) and solo. Ratio following and randomisation are done.
 
 **Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
-- **No modulation yet** (Milestone 3). Play's scan, speed and loop points and Time's time and feedback are ordinary parameters with audio-rate buffers, so they are ready for it.
+- **Modulation, not yet built** (ARCHITECTURE §7.8): per-channel instances (M6); true audio-rate sources (all sources are control-rate, 375 Hz at 48 kHz, interpolated per sample at audio-rate destinations, so very fast modulation, above about 100 Hz, is smoothed); exact resume of trajectories after a reload (they restart from their seeds, so the patch is reproducible but not continued); combine policies other than sum; Peak's audio-sidechain, module-event and threshold triggers.
+- **Per-connection Phase** shifts a trajectory's timing for periodic or interval-based behaviour (Peak's clock, Agitation's glide and pulse-rate); for the continuous random modes it has no audible effect because each instance already has its own random stream.
+- **Smoothing on a connection** smooths changes of the source; a new connection still arrives with the 20 ms fade.
+- **Esc panics** even while assigning modulation; use the Done button to leave assign mode.
+- The dice randomiser doesn't touch modulation connections (planned with snapshots in M5).
 - **Play:** no time-stretching (speed changes pitch and duration together). A loop that ends at the very end of the file fades out and in across the wrap (a short dip, never a click). Scrubbing follows the pointer through a 12 ms smoother, so very fast flicks are softened. Deep zoom is limited by the 2048-bucket overview (fine detail is not drawn beyond about 2048 points per file).
 - **Files:** formats other than WAV, AIFF/AIFF-C PCM and float depend on the browser (Chrome decodes MP3, FLAC, OGG, M4A/AAC; compressed AIFF-C is refused with a message). Decoded audio over 768 MB is refused. Files live in this browser's IndexedDB; a patch moved to another browser shows “missing file” until the file is loaded again.
 - **Time:** the memory budget (64 MB) can shorten the maximum time on very wide buses (32 channels × 30 s doesn't fit; the delay is clamped). Tape mode bends pitch by design; use jump for pitch-free time changes. Taps with ratio > 1 can read up to 2× the base time.
@@ -78,8 +95,9 @@ Legend: ✗ not started · ◐ partial · ✓ done
 |---|---|---|
 | M1A | Real-time engine foundation | done (confirmed on your machine) |
 | M1B | Graph, module framework, workspace | done |
-| **M2A** | Gen, Play, Gain, Time | **done, awaiting review** |
-| M2B+ | (per the prompt sequence) | next |
+| M2A | Gen, Play, Gain, Time | done |
+| **M3** | Polyadic modulation engine | **done, awaiting review** |
+| next | (per the prompt sequence) | — |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |
 | M5 | Patch system, snapshots, randomisation, morph | basic persistence done here |

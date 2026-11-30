@@ -32,6 +32,8 @@ export interface AudioPortSpec {
 export interface ModOutputSpec {
   id: string;
   label: string;
+  /** Native output range: bipolar −1..1 or unipolar 0..1 (the UI uses it to draw modulation ranges). */
+  polarity: 'bipolar' | 'unipolar';
 }
 
 /** A fixed-size telemetry channel the kernel publishes (play position, spectrum frame and so on). */

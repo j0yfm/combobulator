@@ -6,7 +6,8 @@
 import type { ModuleId } from '../../types/common.ts';
 import type { ChannelMapSpec } from '../../types/channels.ts';
 import { MAX_ENGINE_CHANNELS } from '../../types/channels.ts';
-import type { CompiledEdge, CompiledGraph, CompiledModule, PatchGraph } from '../../types/graph.ts';
+import type { CompiledEdge, CompiledGraph, CompiledModConnection, CompiledModule, PatchGraph } from '../../types/graph.ts';
+import { inactiveModConnections, modulatorOrder } from '../modulation/graph.ts';
 import type { ParamLayout } from '../../types/parameters.ts';
 import type { DescriptorRegistry } from './registry.ts';
 import { layoutFor } from './registry.ts';
@@ -28,6 +29,8 @@ export interface PlanIndex {
   moduleIndex: ReadonlyMap<string, number>;
   /** Layouts parallel to CompiledGraph.modules. */
   layouts: readonly ParamLayout[];
+  /** Modulation connection ID → index in CompiledGraph.modConnections (and in telemetry modConnValues). */
+  modIndex?: ReadonlyMap<string, number>;
 }
 
 export class GraphCompileError extends Error {
@@ -113,6 +116,26 @@ export function compileGraph(
     };
   });
 
+  // Modulation graph: modulators in dependency order, then every valid connection
+  // grouped by source in that order (so one pass evaluates the whole graph).
+  // Connections that can't run (missing parameter, or the one that closes a cycle in a
+  // hand-edited file) are left out first, so the rest of the graph still evaluates.
+  const inactive = inactiveModConnections(graph, registry);
+  const runnable = inactive.size ? { ...graph, modulation: graph.modulation.filter((c) => !inactive.has(c.id)) } : graph;
+  const { order: modOrder } = modulatorOrder(runnable, registry);
+  const modSourceOrder = modOrder.map((id) => moduleIndex.get(id)!).filter((i) => i !== undefined);
+  const modConnections: CompiledModConnection[] = [];
+  const modIndex = new Map<string, number>();
+  for (const srcId of modOrder) {
+    for (const c of graph.modulation) {
+      if (c.sourceId !== srcId || inactive.has(c.id)) continue;
+      const targetModule = moduleIndex.get(c.target.moduleId)!;
+      const targetParam = layouts[targetModule]!.indexOf[c.target.paramId]!;
+      modIndex.set(c.id, modConnections.length);
+      modConnections.push({ connection: c, sourceModule: moduleIndex.get(srcId)!, targetModule, targetParam });
+    }
+  }
+
   const plan: CompiledGraph = {
     revision,
     channels,
@@ -120,8 +143,8 @@ export function compileGraph(
     outputMap: settings.outputMap ?? DEFAULT_MAP,
     modules,
     edges,
-    modSourceOrder: [], // Milestone 3: modulation graph compilation
-    modConnections: [],
+    modSourceOrder,
+    modConnections,
   };
-  return { plan, index: { revision, moduleIndex, layouts } };
+  return { plan, index: { revision, moduleIndex, layouts, modIndex } };
 }

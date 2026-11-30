@@ -106,6 +106,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 | 2026-11-30 | M1B | 88 ✅ | 50 ✅ | 30/30 workspace checks + 4/4 specs ✅ (sandbox Chromium) | New unit suites: commands 17, serialisation 11, store and sync 10. New runtime suites: Gen and Gain DSP 21, workspace integration 5. The repository specs (`tests/e2e/engine.spec.ts`, `workspace.spec.ts`) were run through a small stand-in for `@playwright/test`. Bugs found by the browser run: the wire layer measured before its container existed (no wires drawn); wire hit areas, then insert slots, covered the ports; wires behind cards were hidden. Test-design corrections: the Hann window masked triangle aliasing (switched to Blackman–Harris); the safety clip masked "headroom off" and narrow-pulse DC. |
 | 2026-11-30 | M2A | 93 ✅ | 69 ✅ | 19/19 M2A checks + 30/30 workspace checks ✅ (sandbox Chromium) | New: `runtime/modules2a` (Play 9, Time 6, Gen 2, randomise 2), `unit/assets` (AIFF 2, WAV header, peaks, asset command). Bugs found by the tests: the feedback saturator compressed moderate levels (0.6 feedback measured as 0.31 per repeat; replaced with a sharper-knee curve); zero-intensity randomise drifted by float rounding; Play advanced before reading (one-sample offset). |
 
+| 2026-11-30 | M3 | 110 ✅ | 86 ✅ | 26/26 modulation + 19/19 M2A + 30/30 workspace checks ✅ (sandbox Chromium) | New: `unit/modulation` (17: shaping, scaling, mapping spaces, domain-aware evaluation, accumulation, absolute mode, clipping and range policies, discrete values, reachable range, sanitising, commands, validation and cycles with path, traversal and order, inactive connections, serialisation, saved patches), `runtime/modulation` (17: the three test patches, independent random states/phases/trajectories, shared source parameters, destination-specific settings, fades, live updates keeping state, bypass, audio-rate interpolation, discrete hysteresis, 30 s stability, all Agitation modes, 400 connections). Bugs found: the live drag line read a cleared reference after a drop (crashed the workspace: fixed, and an error boundary added); a clamp at a log range edge returned 19999.99999 instead of 20000; a hand-made cycle disabled every modulator in it (now only the closing connection is excluded); per-sample `pow` at modulated log parameters (now one per quantum: about 2× faster). |
+
 ## 8. What the M1A tests cover
 
 | Requested area | Where |
@@ -172,3 +174,30 @@ Open https://j0yfm.github.io/combobulator/ (Ctrl+F5 after a deploy). Keep the vo
 5. **Time.** Insert Time after Play. Change Time (tape mode glides with a pitch bend; jump mode changes without one). Turn up Feedback to 120% with Drive and Diffuse: it sustains and saturates but stays bounded; lower it and the tail dies away. Try Low/High cut, Cross (ping-pong) and the tap tiles (ratio, level, position, send).
 6. **Bypass, duplicate, remove** each module while playing: no clicks. Press Esc at any time to silence everything.
 7. **Reload the page** and start audio: the patch and the loaded file come back without reloading the file.
+
+## 11. Milestone 3: modulation coverage and test procedure
+
+| Requested test | Where |
+|---|---|
+| Source evaluation | runtime: every Agitation mode bounded and moving; Control and Peak values; Peak clock and Trigger |
+| Scaling, polarity, mapping, normalisation | unit: shaping, scaling, mapping spaces, domain-aware evaluation; runtime: destination-specific settings |
+| Accumulation | unit: sums per space, absolute blending; runtime: patch 2 (exact 2^(Σ) result, disabling one, mixed spaces) |
+| Clipping | unit: clamp exact, wrap, fold, ±∞ and NaN; runtime: piled-up contributions stay at the range edge |
+| Destination-specific state | runtime: patch 1, identical connections differ, phases (Peak clock), trajectories (rate ×), smoothing per connection |
+| Source parameter changes | runtime: depth 0 silences every instance; rate change speeds every instance |
+| Serialisation | unit: exact round trip, invalid set aside with warnings, old files get defaults; browser: restore after reload |
+| Graph traversal, cycle detection | unit: order with dependencies, compiled grouping, cycle path; runtime: patch 3 order, hand-made cycle evaluates finitely |
+| Modulator parameter modulation | runtime: patch 3 (Control → Agitation rate → Gen); browser: Agitation 2 → Agitation 1 |
+| Stability | runtime: 30 s of 50 Hz agitate on five destinations; 400 connections in real time |
+
+**Test patches** (`tests/fixtures/patches/`, load with Import): `m3-1-polyadic` (one Agitation → Gen frequency, spread, detune, Gain pan, gain), `m3-2-accumulation` (Control A + Control B + Agitation → Gen frequency), `m3-3-modulated-modulator` (Control → Agitation rate → Gen frequency).
+
+### Manual test procedure (M3)
+Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
+1. **Polyadic.** Import `m3-1-polyadic.field.json`. Hover the Agitation card: five dashed lines. Listen: pitch, stereo position and level wander *independently*. Open a band's ◈ and watch the live meters differ. Lower the Agitation's Rate: everything slows together.
+2. **Create.** Insert Peak from the library. Drag its ◎ onto Gain's Mix: a band appears. Press Trigger: the level dips and recovers. Click ◎ and click three more controls; press Done. Change Rate × on one connection in the editor: that destination pulses at a different speed from the others.
+3. **Editor.** On a band, open ◈ and try Invert, unipolar, Mapping (log on a frequency vs linear: linear sounds lopsided), Curve stepped (quantised steps), Clip, Smooth and Mode absolute (the fader no longer matters; the modulator sweeps the chosen range). Ctrl+Z undoes each change.
+4. **Accumulation.** Import `m3-2-accumulation.field.json`. Gen's frequency is Control A (+1 octave) plus Control B (−½ octave). Move each Control's Value and watch the band and pitch combine; raise the Agitation's Depth to add motion around that point.
+5. **Modulated modulator.** Import `m3-3-modulated-modulator.field.json`. Move the Control's Value: the Agitation's Rate band moves, and the pitch wandering speeds up.
+6. **Cycles.** Try dragging the Agitation's ◎ onto the Control's Value: refused with "That would create a modulation loop…".
+7. **Safety.** Bypass, duplicate and remove modulators while playing: no clicks; lines and bands update. Esc silences everything.

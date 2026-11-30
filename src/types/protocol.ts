@@ -119,8 +119,13 @@ export type EngineReport =
        */
       moduleLevels: Float32Array;
       moduleLevelLanes: number;
-      /** Modulated values for subscribed modulated params: [module, param, value] triples. */
+      /** Modulated values of every modulated parameter: [module, param, value] triples (plan indices). */
       modActivity?: Float64Array;
+      /**
+       * Current output of every modulation connection after shaping, scaling and smoothing,
+       * in plan order (CompiledGraph.modConnections), in units of the destination span (−1..1 typical).
+       */
+      modConnValues?: Float32Array;
       /** Kernel telemetry values (writeTelemetry), as [module index, key, value] triples. */
       moduleScalars?: Float64Array;
     }

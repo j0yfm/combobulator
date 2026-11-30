@@ -6,12 +6,15 @@
  *   bus width changed                                                 → setChannels
  *   only parameter values changed                                     → setParam per changed value
  *   only bypass changed                                               → setBypass
+ *   modulation connection added or removed                            → setGraph
+ *   only modulation settings changed (amount, polarity, mapping…)     → updateModulation (live)
  *   only names, collapse state or patch metadata                      → nothing
  *
  * Undo and redo are ordinary document changes, so they follow the same paths.
  */
 import type { PatchDocument } from '../../types/patch.ts';
 import type { PatchGraph } from '../../types/graph.ts';
+import type { ModConnection } from '../../types/modulation.ts';
 import type { PatchStore } from './PatchStore.ts';
 
 /** The subset of AudioEngine that EngineSync uses (faked in tests). */
@@ -20,12 +23,15 @@ export interface EngineTarget {
   setParam(moduleId: string, paramId: string, value: number): number | null;
   setBypass(moduleId: string, bypass: boolean): boolean;
   setChannels(channels: number): unknown;
+  updateModulation(conn: ModConnection): void;
 }
 
 export function structureKey(doc: PatchDocument): string {
   return JSON.stringify({
     m: doc.graph.modules.map((m) => [m.id, m.type, m.config, m.assets]),
     a: doc.graph.audio,
+    // Identity of modulation connections only; their settings go through updateModulation.
+    mod: doc.graph.modulation.map((c) => [c.id, c.sourceId, c.target.moduleId, c.target.paramId]),
   });
 }
 
@@ -37,7 +43,7 @@ export class EngineSync {
   #unsubscribe: () => void;
   #onError: (message: string) => void;
   /** Counts how each change was delivered (diagnostics and tests). */
-  stats = { graph: 0, params: 0, bypass: 0, channels: 0 };
+  stats = { graph: 0, params: 0, bypass: 0, channels: 0, mod: 0 };
 
   constructor(store: PatchStore, engine: EngineTarget, opts: { onError?: (message: string) => void } = {}) {
     this.#store = store;
@@ -77,7 +83,16 @@ export class EngineSync {
       this.#sendGraph(next.graph);
       return;
     }
-    // Same structure: send only changed values and bypass flags.
+    // Same structure: changed modulation settings, then changed values and bypass flags.
+    if (next.graph.modulation !== prev.graph.modulation) {
+      const old = new Map(prev.graph.modulation.map((c) => [c.id as string, c]));
+      for (const c of next.graph.modulation) {
+        if (old.get(c.id) !== c) {
+          this.#engine.updateModulation(c);
+          this.stats.mod++;
+        }
+      }
+    }
     const before = new Map(prev.graph.modules.map((m) => [m.id as string, m]));
     for (const m of next.graph.modules) {
       const old = before.get(m.id);

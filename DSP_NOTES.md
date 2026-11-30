@@ -216,7 +216,24 @@ Rates: ≤ 30 Hz frames, only while the module is visible (subscription-based).
 
 ---
 
-## 10. Agitation [Ref §10]
+## 10. Agitation [Ref §10] ✅ M3
+
+**As implemented** (`src/modules/modulators/agitation/`). Source parameters (shared): mode, rate (log 0.01–50 Hz), depth, smooth, variability, distribution (uniform / gaussian / bimodal / heavy-tailed), bias (toward the centre or the extremes). Per instance: its own xoshiro128** stream (seeded from the connection seed and lane), value, glide targets and progress, four OU states, filter state, burst/hold state, rate walk, phase and rate ×. Output −1..1 × depth, evaluated once per quantum.
+
+| Mode | As built |
+|---|---|
+| wander | Ornstein–Uhlenbeck, θ = 2π·rate, stationary sd ≈ 0.45, then a one-pole (Smooth) |
+| walk | random walk, step ∝ √(rate·dt), reflected at ±1 |
+| glide | new target every 1/rate·(1 ± 0.9·variability) s, eased between linear and smoothstep by Smooth; phase = progress into the first interval |
+| noise | random draws through a one-pole at `rate`, gain-normalised |
+| drift | four OU processes at rate, rate/4, rate/16, rate/64, weighted 1/(k+1) |
+| intermittent | alternating holds and bursts (fast OU) of random length |
+| agitate | Poisson jumps (heavy-tailed draws), fast decay, fine jitter |
+| pulse-rate | glide whose rate random-walks ±2 octaves (Variability) |
+
+*Differences from the plan below:* rate floor 0.01 Hz (not 0.001); "amplitude" is Depth; "randomness" and "range" are folded into Variability and Depth; no separate seed parameter (every connection is seeded, so a patch is always reproducible).
+
+### Original plan
 
 **Shared source parameters:** mode, rate (log 0.001–50 Hz), amplitude, smoothness, variability, randomness, shape, range, distribution (uniform | gaussian | bimodal | heavy-tail), seed.
 
@@ -239,13 +256,23 @@ Rates: ≤ 30 Hz frames, only while the module is visible (subscription-based).
 
 ---
 
-## 11. Control [Ref §11]
+## 11. Control [Ref §11] ✅ M3
+
+**As implemented:** value, min, max, curve (−1..1: |v|^(2^(2c))), glide (shared one-pole, ms). Output unipolar `curve(lerp(min, max, glided value))`; all per-destination shaping happens on the connections. MIDI learn and the XY pad are not built yet.
+
+### Original plan
 
 Source parameters: macro value (0..1), minimum, maximum (the source output range), scaling curve, polarity, smoothing time. The source output is `curve(lerp(min, max, value))`. All per-destination shaping (amount, offset, curve, range, smoothing, mode) lives on the connections. Optional extensions: Web MIDI CC learn, and a pointer XY pad driving two macros.
 
 ---
 
-## 12. Peak [Ref §12]
+## 12. Peak [Ref §12] ✅ M3 (triggers: manual and clock)
+
+**As implemented:** attack (0.5 ms–10 s, log), hold, decay, sustain level, gate (time the sustain is held, since there's no held gate input yet), release, curve (one shape for the whole envelope: level^(2^(2c))), retrigger restart / legato, variation (per trigger, per instance: stage times × 1 ± 0.5·variation). **Triggers:** the Trigger button (a module command; fires every instance) and an internal clock **per instance**: its own phase (the connection's Phase), rate (clock rate × the connection's Rate ×), probability draws and jitter from its own PRNG. Output unipolar 0..1.
+
+*Not yet built:* audio sidechain, module-event and modulation-threshold triggers; ignore-while-active and cycle retrigger modes; per-stage curves.
+
+### Original plan
 
 **Envelope:** stages attack → hold → decay → sustain level → release (release starts on gate-off, or immediately in one-shot mode). Per-stage curve shape (log ↔ linear ↔ exp) and peak level. Times are log-mapped (0.1 ms to 60 s).
 
@@ -257,7 +284,11 @@ Source parameters: macro value (0..1), minimum, maximum (the source output range
 
 ---
 
-## 13. Modulation mathematics
+## 13. Modulation mathematics ✅ M3
+
+As built: ARCHITECTURE §7.2–7.3 and `src/core/modulation/math.ts`. Additions to the original table: connection **mappings** override the parameter domain (normalised, linear in physical units, log in octaves); **absolute** connections blend weighted targets with the nominal; clamping returns exact bounds; wrap and fold act in the parameter's domain; discrete parameters quantise with hysteresis.
+
+### Original plan
 
 See ARCHITECTURE.md §4.2 and §7.2–7.3 for the canonical formulas. Domain conversions:
 

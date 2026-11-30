@@ -34,6 +34,7 @@ const isAudioThread = (r) =>
   r.startsWith('core/') ||
   r.startsWith('audio/dsp/') ||
   r.startsWith('audio/runtime/') ||
+  r.startsWith('audio/modulation/') ||
   r.startsWith('audio/worklets/') ||
   /^modules\/.+\/(descriptor|kernel)\.ts$/.test(r) ||
   /^modules\/registry\.(descriptors|kernels)\.ts$/.test(r) ||
@@ -42,7 +43,7 @@ const isAudioThread = (r) =>
 const isUi = (r) => r.startsWith('ui/') || r.startsWith('app/') || /^modules\/.+\/view\.tsx$/.test(r);
 
 const forbiddenForAudioThread = [/^react/, /\/ui\//, /\/app\//, /\/storage\//, /\/audio\/engine\//, /\/audio\/io\//];
-const forbiddenForUi = [/\/audio\/dsp\//, /\/audio\/runtime\//, /\/audio\/worklets\//, /kernel(\.ts)?$/, /registry\.kernels/];
+const forbiddenForUi = [/\/audio\/dsp\//, /\/audio\/runtime\//, /\/audio\/modulation\//, /\/audio\/worklets\//, /kernel(\.ts)?$/, /registry\.kernels/];
 // App-level code (src/app) follows the UI rule as well: it may use the engine facade, never audio-thread internals.
 
 const importRe = /(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;

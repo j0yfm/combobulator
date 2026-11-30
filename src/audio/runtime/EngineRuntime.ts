@@ -10,6 +10,8 @@
  * Allocation happens only while handling messages (between quanta) and in
  * rare structural clean-ups (an edge finished fading out; see #rebuildOrder).
  */
+import type { ModulatorKernel } from '../../types/modulation.ts';
+import { ModulationRuntime, type ModHostModule } from '../modulation/ModulationRuntime.ts';
 import type { CompiledGraph, CompiledModule } from '../../types/graph.ts';
 import type { EngineCommand, EngineReport, LimiterConfig } from '../../types/protocol.ts';
 import type { AudioAssetView, Bus, DspKernel, KernelInitContext, ProcessBlock, TelemetrySink } from '../../types/dsp.ts';
@@ -25,6 +27,8 @@ import { DcBlocker, GainRamp, LaneMeters, PeakLimiter } from '../dsp/protection.
 export interface RuntimeModuleRegistry {
   descriptors: DescriptorRegistry;
   createKernel(type: string): DspKernel | null;
+  /** Modulator kernels (category 'modulator'), evaluated by the ModulationRuntime. */
+  createModulator?(type: string): ModulatorKernel<unknown> | null;
 }
 
 export interface RuntimeOptions {
@@ -63,7 +67,7 @@ function busIsFinite(b: Bus, frames: number): boolean {
   return true;
 }
 
-class RtModule {
+class RtModule implements ModHostModule {
   id: string;
   type: string;
   desc: ModuleDescriptor;
@@ -106,6 +110,10 @@ class RtModule {
       events: this.events,
       emit: this.emitted,
     };
+  }
+
+  get bypassAmount(): number {
+    return this.bypass.value;
   }
 
   allocateBuses(channels: number, frames: number): void {
@@ -210,6 +218,9 @@ export class EngineRuntime {
   #cpuPeak = 0;
   #faultCount = 0;
 
+  /** The modulation subsystem (ARCHITECTURE §7). */
+  #mod: ModulationRuntime;
+
   constructor(opts: RuntimeOptions) {
     this.sampleRate = opts.sampleRate;
     this.maxFrames = opts.maxFrames;
@@ -226,6 +237,16 @@ export class EngineRuntime {
     this.#limiter.configure(this.sampleRate, -1, 150);
     this.#outMeters = new LaneMeters(this.#hwOut);
     this.#inMeters = new LaneMeters(2);
+    this.#mod = new ModulationRuntime({
+      sampleRate: this.sampleRate,
+      createModulator: (type) => this.#registry.createModulator?.(type) ?? null,
+      onFault: (moduleId, message) => this.#post({ type: 'module/fault', moduleId: moduleId as never, message, revision: this.#revision }),
+    });
+  }
+
+  /** The modulation runtime (tests and diagnostics). */
+  get modulation(): ModulationRuntime {
+    return this.#mod;
   }
 
   /* ======================= read-only state (tests, diagnostics) ======================= */
@@ -315,7 +336,8 @@ export class EngineRuntime {
       }
       case 'module/command': {
         if (msg.revision !== this.#revision) return;
-        this.#planModules[msg.module]?.kernel.handleCommand?.({ name: msg.name, args: msg.args });
+        const target = this.#planModules[msg.module];
+        if (target && !this.#mod.command(target.id, msg.name, msg.args)) target.kernel.handleCommand?.({ name: msg.name, args: msg.args });
         return;
       }
       case 'module/trigger': {
@@ -383,6 +405,8 @@ export class EngineRuntime {
         return;
       }
       case 'mod/update':
+        this.#mod.update(msg.connection);
+        return;
       case 'morph/start':
       case 'morph/position':
       case 'morph/cancel':
@@ -406,6 +430,7 @@ export class EngineRuntime {
       }
       m.params.snap();
     }
+    this.#mod.reset();
     this.#dc.reset();
     this.#limiter.reset();
   }
@@ -485,6 +510,7 @@ export class EngineRuntime {
     });
     for (const m of this.#modules.values()) if (!planIds.has(m.id) && !m.dying) this.#retire(m);
     this.#planModules = planModules;
+    this.#mod.apply(plan, planModules);
 
     // ---- edges ----
     const existing = new Map<string, RtEdge>();
@@ -554,7 +580,9 @@ export class EngineRuntime {
     const params = new ModuleParams(layout, cm.nominal, this.sampleRate, this.maxFrames);
     let kernel = this.#registry.createKernel(cm.type);
     let faulted = false;
-    if (!kernel) {
+    if (!kernel && desc.category === 'modulator') {
+      kernel = new SilentKernel(); // no audio: its source runs in the ModulationRuntime
+    } else if (!kernel) {
       kernel = new SilentKernel();
       faulted = true;
       this.#post({ type: 'module/fault', moduleId: cm.id, message: `No DSP kernel for "${cm.type}"`, revision: this.#revision });
@@ -664,8 +692,12 @@ export class EngineRuntime {
     }
     this.#inMeters.advance(frames);
 
-    // 2. Parameters (modulation contributions are added here from Milestone 3).
-    for (let i = 0; i < this.#order.length; i++) this.#order[i]!.params.update(frames);
+    // 2. Modulation graph (modulators resolve their own parameters here), then every other module's parameters.
+    this.#mod.run(frames, this.#currentFrame);
+    for (let i = 0; i < this.#order.length; i++) {
+      const m = this.#order[i]!;
+      if (!this.#mod.isSource(m.id)) m.params.update(frames);
+    }
 
     // 3. Modules in topological order.
     for (let i = 0; i < this.#order.length; i++) {
@@ -906,6 +938,16 @@ export class EngineRuntime {
       this.#guard(m, () => m.kernel.writeTelemetry!(sink));
     });
     const moduleScalars = new Float64Array(scalars);
+    // Modulated values of every modulated parameter, and each connection's current output.
+    const act: number[] = [];
+    const indexOf = new Map<string, number>();
+    this.#planModules.forEach((m, i) => m && indexOf.set(m.id, i));
+    this.#mod.forEachTarget((h, param) => {
+      const i = indexOf.get(h.id);
+      if (i !== undefined) act.push(i, param, h.params.effective[param]!);
+    });
+    const modActivity = new Float64Array(act);
+    const modConnValues = this.#mod.connectionValues();
     const lanes = this.#channels;
     const moduleLevels = new Float32Array(this.#planModules.length * lanes);
     this.#planModules.forEach((m, i) => {
@@ -931,8 +973,10 @@ export class EngineRuntime {
         moduleLevels,
         moduleLevelLanes: lanes,
         moduleScalars,
+        modActivity,
+        modConnValues,
       },
-      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer, moduleScalars.buffer],
+      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer, moduleScalars.buffer, modActivity.buffer, modConnValues.buffer],
     );
     this.#clipMask = 0;
     this.#cpuPeak = 0;

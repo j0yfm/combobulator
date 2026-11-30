@@ -14,6 +14,14 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li><b>Faders:</b> drag (Shift = fine), wheel, arrow keys, double-click to reset, Enter to type a value.</li>
         <li><b>Gen:</b> click a component tile to edit it; double-click a tile to switch it on or off.</li>
       </ul>
+      <h2>Modulation</h2>
+      <ul>
+        <li><b>Modulators</b> (Agitation, Control, Peak) have a <b>◎</b> handle. Drag it onto any control to modulate it, or click it and then click controls on any card; press <b>Done</b> when finished.</li>
+        <li>Every destination gets its <b>own instance</b>: one Agitation on five controls moves them five different ways. The modulator’s own settings (rate, depth…) are shared.</li>
+        <li>A modulated control shows a band: the <b>white tick</b> is your setting, the <b>shaded band</b> the range modulation can reach, the <b>glowing dot</b> the live value. Click <b>◈</b> to edit its connections (amount, polarity, invert, mapping, curve, offset, clip range, smoothing, phase, rate ×).</li>
+        <li>Hover a modulator to see its lines; <b>Show all modulation</b> draws every line. A modulator’s card lists its destinations.</li>
+        <li>Modulators can modulate other modulators. Loops are refused with an explanation.</li>
+      </ul>
       <h2>Keys</h2>
       <ul>
         <li><b>Esc</b> panic (instant silence) · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>

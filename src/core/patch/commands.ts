@@ -5,7 +5,10 @@
  * The PatchStore wraps them with undo/redo; EngineSync sends the result to
  * the engine.
  */
-import type { AudioConnectionId, JsonObject, ModuleId } from '../../types/common.ts';
+import type { AudioConnectionId, JsonObject, ModConnectionId, ModuleId } from '../../types/common.ts';
+import type { ModTarget } from '../../types/modulation.ts';
+import { createModConnection, modConnectionId, sanitizeModConnection, type ModSettingsPatch } from '../modulation/connection.ts';
+import { validateModConnection } from '../modulation/graph.ts';
 import type { AudioConnection, AudioEndpoint, ModuleInstance, PatchGraph } from '../../types/graph.ts';
 import type { AssetRef, PatchDocument } from '../../types/patch.ts';
 import { MAX_ENGINE_CHANNELS } from '../../types/channels.ts';
@@ -250,4 +253,43 @@ export function setModuleAsset(doc: PatchDocument, registry: DescriptorRegistry,
   const assets = doc.assets.filter((a) => used.has(a.id) && a.id !== ref?.id);
   if (ref) assets.push(ref);
   return { ...doc, graph, assets, modifiedAt: Date.now() };
+}
+
+/* ---------------- Modulation (Milestone 3) ---------------- */
+
+/**
+ * Connect a modulator to a destination parameter. Validates source type,
+ * destination eligibility, mapping and cycles; throws a CommandError with a
+ * user-facing message otherwise. Several connections between the same pair
+ * are allowed (each is an independent instance).
+ */
+export function addModulation(
+  doc: PatchDocument,
+  registry: DescriptorRegistry,
+  sourceId: ModuleId,
+  target: ModTarget,
+  settings: ModSettingsPatch = {},
+): { doc: PatchDocument; id: ModConnectionId } {
+  const id = modConnectionId(sourceId, target, new Set(doc.graph.modulation.map((c) => c.id)));
+  const c = createModConnection(id, sourceId, target, doc.random.masterSeed, settings);
+  const v = validateModConnection(doc.graph, registry, c);
+  if (!v.ok) throw new CommandError(v.message, v.reason);
+  return { doc: touch(doc, { ...doc.graph, modulation: [...doc.graph.modulation, c] }), id };
+}
+
+export function removeModulation(doc: PatchDocument, id: ModConnectionId): PatchDocument {
+  if (!doc.graph.modulation.some((c) => c.id === id)) throw new CommandError(`Unknown modulation connection ${id}`, 'unknown-connection');
+  return touch(doc, { ...doc.graph, modulation: doc.graph.modulation.filter((c) => c.id !== id) });
+}
+
+/** Change a connection's settings (amount, polarity, mapping, range…). Values are sanitised. */
+export function updateModulation(doc: PatchDocument, registry: DescriptorRegistry, id: ModConnectionId, patch: ModSettingsPatch): PatchDocument {
+  const cur = doc.graph.modulation.find((c) => c.id === id);
+  if (!cur) throw new CommandError(`Unknown modulation connection ${id}`, 'unknown-connection');
+  const next = sanitizeModConnection({ ...cur, ...patch, id: cur.id, sourceId: cur.sourceId, target: cur.target, seed: cur.seed });
+  if (next.mapping !== cur.mapping) {
+    const v = validateModConnection(doc.graph, registry, next, { ignoreId: id });
+    if (!v.ok) throw new CommandError(v.message, v.reason);
+  }
+  return touch(doc, { ...doc.graph, modulation: doc.graph.modulation.map((c) => (c.id === id ? next : c)) });
 }

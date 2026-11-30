@@ -5,12 +5,18 @@ import { GenView } from './generators/gen/view.tsx';
 import { GainView } from './processors/gain/view.tsx';
 import { PlayView } from './generators/play/view.tsx';
 import { TimeView } from './processors/time/view.tsx';
+import { AgitationView } from './modulators/agitation/view.tsx';
+import { ControlView } from './modulators/control/view.tsx';
+import { PeakView } from './modulators/peak/view.tsx';
 
 const views: Record<string, ModuleView> = {
   gen: GenView,
   gain: GainView,
   play: PlayView,
   time: TimeView,
+  agitation: AgitationView,
+  control: ControlView,
+  peak: PeakView,
 };
 
 export function viewFor(type: string): ModuleView {

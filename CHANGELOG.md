@@ -4,6 +4,22 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.4.0 — 2026-11-30 — Milestone 3: polyadic modulation engine
+#### Added
+- **Modulation engine** (ARCHITECTURE §7): a separate subsystem (pure model, maths and graph in `core/modulation`, audio-thread runtime in `audio/modulation`) with source registration, per-connection instances, accumulation, parameter-aware mapping, modulating modulators, validation with cycle detection, live settings updates, fades, serialisation and restoration.
+- **Polyadic instances:** every connection has its own trajectory state (random stream, phase, envelope, rate scale), smoothing, scaling, mapping, polarity, offset and clip range; source parameters stay shared.
+- **Mathematics:** bipolar/unipolar and invert, curves (linear, bend, stepped), relative modes in the parameter's own domain (octaves for frequency and time, dB for gain), normalised, linear or log spaces; absolute (replace) mode; sum accumulation; exact clamping, wrap and fold; hysteresis for discrete parameters; per-sample interpolation for audio-rate destinations.
+- **Modulators:** Agitation (eight stochastic modes), Control (macro), Peak (envelope with a Trigger button and a per-destination clock with probability, jitter and variation).
+- **UI:** ◎ handle on modulators (drag onto a control, or click to assign several); dashed coloured modulation lines (per modulator on hover/selection, or all); a band on modulated controls showing nominal, reachable range and live value; connection editor with every setting and live meters; destination lists on modulator cards; inactive connections shown with reasons; help panel section.
+- Error boundary around the workspace (a display error can't blank the app).
+- Three test patches in `tests/fixtures/patches/` (polyadic, accumulation, modulated modulator), `npm run fixtures`.
+- 34 new tests (196 total) and a 26-check browser script for modulation.
+
+#### Changed
+- `ModConnection` gained `mapping`, `phase` and `rateScale` (older files get defaults). The patch loader validates modulation and sets invalid connections aside with warnings.
+- `ModOutputSpec` (modulator outputs) declares its polarity.
+- Gen: the Random button has its own row (it overlapped Headroom).
+
 ### 0.3.0 — 2026-11-30 — Milestone 2A: Gen, Play, Gain, Time
 #### Added
 - **Play** (new): local file loading (button or drag-and-drop; WAV, AIFF/AIFF-C, and whatever the browser decodes: MP3, FLAC, OGG, M4A…); play, pause, stop, restart, seek; speed 1/16×–16× (log), reverse, loop with loop in/out, start position, scan offset (continuous position offset, modulation-ready), crossfade length, gain. Two read heads with equal-power crossfades for every jump (seek, restart, loop wrap, reverse, start after stop); 4-point Hermite interpolation; plays at the file's own sample rate without a resampled copy. Zoomable waveform with loop region, start marker and live playhead; drag to scrub (audible, tape-like, also while paused), Alt+drag sets the loop, Shift+click sets the start, double-click seeks; file metadata.

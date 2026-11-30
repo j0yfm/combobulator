@@ -80,6 +80,9 @@ function fakeEngine() {
       calls.push(`graph:${g.modules.length}`);
       return { ok: true, revision: calls.length };
     },
+    updateModulation: (c) => {
+      calls.push(`mod:${c.id}:${c.amount}`);
+    },
     setParam: (m, p, v) => {
       calls.push(`param:${m}:${p}:${v}`);
       return v;

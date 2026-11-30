@@ -2,15 +2,26 @@
  * Audio-thread parameter state for one module instance (ARCHITECTURE §4.2).
  *
  *   nominal     set by the main thread (param/set, graph apply)
- *   contrib     summed modulation contribution in the parameter's domain;
- *               written by the modulation runtime (Milestone 3), 0 until then
- *   modulated   computeModulated(nominal, contrib)
+ *   contrib     Σ modulation in the parameter's own domain    } written by the
+ *   accNorm     Σ in normalised units                          } ModulationRuntime
+ *   accLin      Σ in physical units (linear)                   } each quantum
+ *   accOct      Σ in octaves                                   } (core/modulation/math.ts)
+ *   absSum/absW weighted absolute targets                      }
+ *   modulated   computeModulatedAcc(nominal, accumulators)
  *   effective   modulated after smoothing; what kernels read
+ *
+ * Audio-rate parameters whose modulated value moves are interpolated across
+ * the quantum (in the smoothing space: log2 for octave-domain parameters)
+ * before smoothing, so control-rate modulation never steps audio-rate
+ * destinations. Discrete parameters under modulation are quantised with
+ * hysteresis (±0.6 of a step), so a modulator hovering near a boundary
+ * doesn't chatter.
  *
  * update() runs once per quantum and is allocation-free.
  */
 import type { ParamLayout, ParamReader, ParamSpec } from '../../types/parameters.ts';
-import { computeModulated, fromDomain, sanitizeValue, toDomain } from '../../core/parameters/mapping.ts';
+import { fromDomain, isDiscrete, sanitizeValue, toDomain } from '../../core/parameters/mapping.ts';
+import { computeModulatedAcc } from '../../core/modulation/math.ts';
 
 const SMOOTH_NONE = 0;
 const SMOOTH_LINEAR = 1;
@@ -22,6 +33,13 @@ export class ModuleParams implements ParamReader {
   readonly count: number;
   readonly nominal: Float64Array;
   readonly contrib: Float64Array;
+  readonly accNorm: Float64Array;
+  readonly accLin: Float64Array;
+  readonly accOct: Float64Array;
+  readonly absSum: Float64Array;
+  readonly absW: Float64Array;
+  /** 1 while at least one modulation connection targets the parameter (set by the runtime). */
+  readonly modTargeted: Uint8Array;
   readonly modulated: Float64Array;
   readonly effective: Float64Array;
 
@@ -40,6 +58,8 @@ export class ModuleParams implements ParamReader {
   #coef: Float64Array; // exponential: per-sample one-pole coefficient
   #logDomain: Uint8Array; // exponential smoothing in log2 space
   #settled: Uint8Array;
+  #discrete: Uint8Array;
+  #prevModulated: Float64Array;
 
   constructor(layout: ParamLayout, nominal: ArrayLike<number>, sampleRate: number, maxFrames: number) {
     this.layout = layout;
@@ -49,6 +69,14 @@ export class ModuleParams implements ParamReader {
     const n = this.count;
     this.nominal = new Float64Array(n);
     this.contrib = new Float64Array(n);
+    this.accNorm = new Float64Array(n);
+    this.accLin = new Float64Array(n);
+    this.accOct = new Float64Array(n);
+    this.absSum = new Float64Array(n);
+    this.absW = new Float64Array(n);
+    this.modTargeted = new Uint8Array(n);
+    this.#discrete = new Uint8Array(n);
+    this.#prevModulated = new Float64Array(n);
     this.modulated = new Float64Array(n);
     this.effective = new Float64Array(n);
     this.#kind = new Uint8Array(n);
@@ -69,6 +97,8 @@ export class ModuleParams implements ParamReader {
       this.nominal[i] = v;
       this.modulated[i] = v;
       this.effective[i] = v;
+      this.#prevModulated[i] = v;
+      this.#discrete[i] = isDiscrete(s) ? 1 : 0;
       this.#audioRate[i] = s.rate === 'audio' ? 1 : 0;
       this.#buffers.push(new Float32Array(maxFrames));
       const k = s.smoothing.kind;
@@ -98,6 +128,27 @@ export class ModuleParams implements ParamReader {
     }
   }
 
+  /** Zero every modulation accumulator (start of the modulation pass). */
+  clearModulation(): void {
+    this.contrib.fill(0);
+    this.accNorm.fill(0);
+    this.accLin.fill(0);
+    this.accOct.fill(0);
+    this.absSum.fill(0);
+    this.absW.fill(0);
+  }
+
+  #modulatedValue(i: number): number {
+    const s = this.#specs[i]!;
+    const nom = this.nominal[i]!;
+    if (this.modTargeted[i] === 0 && this.contrib[i] === 0) return sanitizeValue(s, nom);
+    if (this.#discrete[i] === 0) return computeModulatedAcc(s, nom, this.contrib[i]!, this.accNorm[i]!, this.accLin[i]!, this.accOct[i]!, this.absSum[i]!, this.absW[i]!);
+    // Discrete: continuous result, quantised with hysteresis around the last output.
+    const c = computeModulatedAcc(s, nom, this.contrib[i]!, this.accNorm[i]!, this.accLin[i]!, this.accOct[i]!, this.absSum[i]!, this.absW[i]!, false);
+    const last = this.modulated[i]!;
+    return Math.abs(c - last) < 0.6 ? last : sanitizeValue(s, Math.round(c));
+  }
+
   setNominal(index: number, value: number): void {
     if (index < 0 || index >= this.count) return;
     this.nominal[index] = sanitizeValue(this.#specs[index]!, value);
@@ -107,8 +158,9 @@ export class ModuleParams implements ParamReader {
   snap(): void {
     for (let i = 0; i < this.count; i++) {
       const s = this.#specs[i]!;
-      const m = computeModulated(s, this.nominal[i]!, this.contrib[i]!);
+      const m = this.#modulatedValue(i);
       this.modulated[i] = m;
+      this.#prevModulated[i] = m;
       this.effective[i] = m;
       const p = this.#toSmoothSpace(i, m);
       this.#current[i] = p;
@@ -123,11 +175,39 @@ export class ModuleParams implements ParamReader {
     for (let i = 0; i < this.count; i++) {
       const s = this.#specs[i]!;
       const prevEff = this.effective[i]!;
-      const m = computeModulated(s, this.nominal[i]!, this.contrib[i]!);
+      const m = this.#modulatedValue(i);
+      const prevM = this.#prevModulated[i]!;
       this.modulated[i] = m;
+      this.#prevModulated[i] = m;
       const kind = this.#kind[i]!;
       const audio = this.#audioRate[i] === 1;
       const buf = this.#buffers[i]!;
+
+      // Moving modulation on an audio-rate parameter: interpolate across the quantum.
+      // The smoother advances once per quantum (closed form), and the buffer moves
+      // from the start to the end position: linearly, or geometrically in log space
+      // (one pow per quantum, then multiplies), so modulation never steps.
+      if (audio && this.modTargeted[i] === 1 && m !== prevM && this.#discrete[i] === 0) {
+        const p1 = this.#toSmoothSpace(i, m);
+        const start = this.#current[i]!;
+        const cur = kind === SMOOTH_EXP || kind === SMOOTH_SLEW ? this.#advance(i, kind, start, p1, frames) : p1;
+        if (this.#logDomain[i]) {
+          let v = this.#fromSmoothSpace(i, start);
+          const r = Math.pow(2, (cur - start) / frames);
+          for (let k = 0; k < frames; k++) buf[k] = v *= r;
+        } else {
+          const step = (cur - start) / frames;
+          for (let k = 0; k < frames; k++) buf[k] = start + step * (k + 1);
+        }
+        this.#current[i] = cur;
+        this.#target[i] = p1;
+        this.#settled[i] = 0;
+        const eff = this.#fromSmoothSpace(i, cur);
+        this.effective[i] = eff;
+        this.#bufferValue[i] = Number.NaN;
+        this.#changed[i] = eff !== prevEff ? 1 : 0;
+        continue;
+      }
 
       if (kind === SMOOTH_NONE) {
         this.effective[i] = m;

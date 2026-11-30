@@ -15,6 +15,7 @@ import * as cmd from '../../src/core/patch/commands.ts';
 import { parsePatch, serializePatch } from '../../src/core/patch/serialize.ts';
 import { PatchStore } from '../../src/app/store/PatchStore.ts';
 import { EngineSync, type EngineTarget } from '../../src/app/store/EngineSync.ts';
+import type { ModConnection } from '../../src/types/modulation.ts';
 import { createHarness, type Harness } from '../helpers/harness.ts';
 import { assertFinite, dB, maxStep, peak } from '../helpers/signal.ts';
 
@@ -47,6 +48,9 @@ class RuntimeTarget implements EngineTarget {
   setChannels(n: number) {
     this.channels = n;
     if (this.graph) this.h.apply(this.graph, { channels: n });
+  }
+  updateModulation(c: ModConnection) {
+    this.h.rt.handle({ type: 'mod/update', id: c.id, connection: c, revision: this.h.revision });
   }
 }
 

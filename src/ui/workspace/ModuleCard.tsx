@@ -13,6 +13,7 @@ import { Port } from './Port.tsx';
 import { ModuleMeter } from '../visualization/ModuleMeter.tsx';
 import { assets, engine } from '../../app/engine.ts';
 import type { ModuleServices } from './moduleView.ts';
+import { ModuleIdContext, useModUi } from '../modulation/ModContext.ts';
 
 export const MODULE_DRAG_TYPE = 'application/x-atelier-module';
 
@@ -20,6 +21,7 @@ const CATEGORY_LABEL: Record<string, string> = { generator: 'GEN', processor: 'P
 
 export const ModuleCard = memo(function ModuleCard({ module, index, total }: { module: ModuleInstance; index: number; total: number }) {
   const ws = useWorkspace();
+  const modUi = useModUi();
   const desc = ws.registry.get(module.type);
   const [renaming, setRenaming] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -43,6 +45,8 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
     randomize: () => void ws.actions.randomize(id),
   };
   const selected = ws.selectedModule === id;
+  const isModulator = desc.category === 'modulator';
+  const modCount = isModulator ? ws.doc.graph.modulation.filter((c) => c.sourceId === id).length : 0;
   const isConnected = (dir: 'in' | 'out', port: string) =>
     ws.doc.graph.audio.some((c) => {
       const e = dir === 'in' ? c.to : c.from;
@@ -57,6 +61,8 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
       tabIndex={0}
       onFocus={() => ws.setSelectedModule(id)}
       onPointerDown={() => ws.setSelectedModule(id)}
+      onPointerEnter={() => isModulator && modUi?.setHoverSource(id)}
+      onPointerLeave={() => isModulator && modUi?.hoverSource === id && modUi.setHoverSource(null)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.altKey && e.key === 'ArrowLeft' && index > 0) {
@@ -144,6 +150,26 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
           </button>
         </div>
         <div className="ports-out">
+          {isModulator && modUi && (
+            <button
+              type="button"
+              className={`mod-handle${modUi.assigning === id ? ' on' : ''}`}
+              data-mod-source={id}
+              style={{ ['--mod-color' as string]: modUi.colorOf(id) }}
+              title={`Modulation output: drag onto any control to modulate it, or click to assign by clicking controls (${modCount} destination${modCount === 1 ? '' : 's'})`}
+              aria-label={`${module.name} modulation output (${modCount} destinations)`}
+              aria-pressed={modUi.assigning === id}
+              onPointerDown={(e) => modUi.beginSourceDrag(id, e)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  modUi.toggleAssign(id);
+                }
+              }}
+            >
+              ◎{modCount > 0 ? <sub>{modCount}</sub> : null}
+            </button>
+          )}
           {desc.outputs.map((p) => (
             <Port key={p.id} endpoint={{ kind: 'module', moduleId: id, port: p.id }} dir="out" label={`${module.name} ${p.label}`} connected={isConnected('out', p.id)} />
           ))}
@@ -156,6 +182,7 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
         </p>
       )}
       {!module.collapsed && (
+        <ModuleIdContext.Provider value={id}>
         <View
           module={module}
           desc={desc}
@@ -166,6 +193,7 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
           setConfig={(patch) => ws.actions.setConfig(id, patch)}
           services={services}
         />
+        </ModuleIdContext.Provider>
       )}
       <div className="card-move">
         <button type="button" className="icon" disabled={index === 0} title="Move left" aria-label={`Move ${module.name} left`} onClick={() => ws.actions.move(id, index - 1)}>

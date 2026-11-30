@@ -202,40 +202,69 @@ Bypass crossfades between the kernel's output and its input (mapped to the outpu
 
 ---
 
-## 7. Modulation engine [Spec §8–10; Ref §10–13]
+## 7. Modulation engine [Spec §8–10; Ref §10–13] ✅ M3
+
+### 7.0 Layout and boundaries
+| Layer | Where | Depends on |
+|---|---|---|
+| Model (types) | `src/types/modulation.ts`: `ModConnection`, `ModulatorKernel`, `ModInstanceSettings`, `ModValidation` | nothing |
+| Mathematics (pure) | `src/core/modulation/math.ts`: shaping, mapping spaces, accumulation, reachable range | parameter mapping only |
+| Graph (pure) | `src/core/modulation/graph.ts`: discovery, traversal, validation, cycle detection, topological order, inactive connections | descriptors |
+| Connections (pure) | `src/core/modulation/connection.ts`: defaults, IDs, sanitising/migration | — |
+| Commands | `addModulation`, `removeModulation`, `updateModulation` in `src/core/patch/commands.ts` | the above |
+| Compiler | `compileGraph` emits `modSourceOrder` and `modConnections` (grouped by source, in dependency order) and `PlanIndex.modIndex` | graph |
+| **Runtime** (audio thread) | `src/audio/modulation/ModulationRuntime.ts` | math, `ModuleParams` accumulators, `ModulatorKernel`s |
+| Sources | `src/modules/modulators/{agitation,control,peak}` (descriptor, kernel, view) | the kernel contract only |
+| UI | `src/ui/modulation/` (handles, wires, bands, editor, destination lists) | store actions, engine telemetry |
+
+The runtime is independent of React, the UI, module DSP and audio connection logic (the boundary check enforces it: `audio/modulation` is audio-thread code and UI code can't import it). The engine talks to it through `ModulationHost` (sample rate, modulator factory, fault callback) and `ModHostModule` (a module's id, type, seed, `ModuleParams`, bypass amount), and calls only `apply(plan, hosts)`, `update(connection)`, `run(frames)`, `command()` and `reset()`.
 
 ### 7.1 Polyadic instances
-A **source** (Agitation, Control, Peak or a future modulator) owns shared parameters. A **connection** owns an **instance state** created by `ModulatorKernel.createConnectionState(seed, lane)`: phase, PRNG state, trajectory, envelope stage. The runtime also keeps, per connection, its smoothing state and resolved mapping. With `perChannel: true` the runtime allocates one instance per lane, giving independent trajectories per channel [Ref §17.4]. Instance states are serialisable, so a reloaded patch can resume exactly when the user wants reproducibility.
+A **source** (a modulator module) owns shared parameters, read once per step in `beginStep`. A **connection** owns an **instance**: the kernel's state from `createConnectionState(seed, lane, {phase, rateScale})` (PRNG, trajectory, phase, envelope stage), plus runtime-owned state: per-connection smoothing, fade gain and the resolved mapping (space, span, curve, clip, absolute range). One Agitation feeding five parameters runs five trajectories, each with its own PRNG stream seeded from the connection's seed (`hash(connection ID, patch master seed)`), so trajectories are reproducible after a reload. Destination-specific settings live on the connection: amount, polarity, invert, offset, curve, mapping, mode, clip range, smoothing, enabled, **phase** and **rate ×**. Changing a source parameter changes every instance; changing a connection setting changes only that one.
 
-This is real polyadicity: one Agitation feeding 12 destinations runs 12 trajectories, each with its own PRNG stream seeded from `hash(connection.seed, lane)`.
+Lifecycle: instances are matched by connection ID on every plan, so edits elsewhere never reset them. New connections fade in and removed ones fade out over 20 ms from their last value; disabling and bypassing the source fade too. Settings edits arrive as `mod/update` (no recompilation; state kept).
 
 ### 7.2 Contribution of one connection
 ```
-s     = tickConnection(state)                       native −1..1 (bipolar) or 0..1 (unipolar)
-s'    = polarity conversion to the connection's polarity; invert → −s' (bipolar) or 1 − s' (unipolar)
-s''   = curve(s')                                   per-connection curve (parameter | linear | exponential | stepped)
-c_raw = (amount · s'' + offset) · span_dest         span in domain units (octaves, dB, normalised…)
-c     = clamp(c_raw, rangeMin, rangeMax) in normalised-equivalent units, if set
-c_s   = one-pole(c, smoothingMs)                    per-connection state
+s0  = tickConnection(state)                    native −1..1 (bipolar) or 0..1 (unipolar), once per quantum
+s1  = polarity conversion; invert → −s (bipolar) or 1 − s (unipolar)
+s2  = curve(s1)                                linear | bend |s|^(2^(3·k)) | stepped (n levels)
+relative:  x = clip(amount · s2 + offset, rangeMin, rangeMax) · span      (span from the mapping)
+absolute:  t = lerp(rangeMin, rangeMax, unipolar(s2)), weight |amount|
+y   = one-pole(x or t, smoothingMs)            per connection
+out = y · fadeGain · (1 − sourceBypass)
 ```
-Control-rate by default (once per quantum). For audio-rate destinations the runtime linearly interpolates `c_s` across the quantum into the destination's per-sample buffer. A source that declares `audioRate` renders the buffer directly.
+Mappings (relative mode): **parameter** (the destination's own domain and span: octaves for frequency/time/rate, dB for gain, physical units for pan/phase, normalised for the rest), **normalised** (fader position, amount 1 = full range), **linear** (physical units, amount 1 = max − min), **log** (octaves, amount 1 = log2(max/min); refused for ranges through zero).
 
-### 7.3 Accumulation [Ref §13.5]
-- **Relative** connections are summed in the destination's domain: `d = base + Σ c`.
-- **Absolute** connections each propose a normalised target `lerp(rangeMin, rangeMax, s)`. With several active absolute connections, `base` is their mean (otherwise `base` is the nominal value). Relative connections still add on top. This makes macro-style "replace" mappings possible without breaking accumulation.
-- Several connections from the same source to the same destination are allowed. Each is a separate instance.
-- The combine policy is a field on the destination accumulator, so `max`, `multiply` or `crossfade` policies can be added later [Ref §13.5 "future"].
+### 7.3 Accumulation and the effective value
+Each parameter has accumulators (`ModuleParams.contrib`, `accNorm`, `accLin`, `accOct`, `absSum`, `absW`), zeroed at the start of every modulation pass. Contributions are **summed within each space**, so connection order never matters. The modulated value is then:
+1. base = nominal, or the weighted mean of absolute targets (with total weight w < 1, blended with the nominal: `(Σ wᵢtᵢ + (1 − w)·n) / max(1, w)`);
+2. + Σ parameter-domain contributions; 3. + Σ normalised; 4. + Σ linear; 5. × 2^(Σ octaves);
+6. the parameter's range policy: **clamp** (exact bounds), **wrap** or **fold** (phase, position); discrete values quantised.
+The result is then smoothed by the parameter's own smoother like any nominal change. **Discrete** parameters (enum, integer, boolean) are summed continuously and quantised with ±0.6-step hysteresis, so a modulator hovering at a boundary doesn't chatter.
 
-### 7.4 Modulating modulators [Ref §13.7]
-Modulator parameters are ordinary `ParamSpec`s, so they're discoverable like any other. A modulator's own parameters are resolved once per quantum before its connections tick. That means **source parameters are shared by all of its instances** [Ref §10.6 "source parameters should remain shared"]. The modulation graph's nodes are modules and its edges are source → target-module. A topological order is computed by the main-thread compiler (Kahn's algorithm). Any connection that would close a cycle is rejected at edit time, with the path, before it reaches the engine [Ref §13.8].
+### 7.4 Evaluation order and modulating modulators
+Per render quantum the engine calls `modulation.run()` **before** any parameter update or audio kernel:
+1. clear the accumulators of every destination module;
+2. for each modulator in `modSourceOrder` (topological order of the modulation graph): update its own parameters (which already include this quantum's contributions from upstream modulators), `beginStep`, then tick and accumulate each of its connections;
+3. the engine then updates every other module's parameters and runs the audio graph.
+Because sources are ordered by their dependencies, a chain Control → Agitation.rate → Gen.freq resolves in one quantum with no recursion. A modulator's parameters are ordinary `ParamSpec`s, so they're discovered and modulated like any other.
 
-### 7.5 Validation [Ref §13.8]
-`ModValidation` reasons: unknown source or target, not a modulator, parameter not modulatable, self-modulation, cycle (with path), duplicate not allowed. Validation is pure (in `core/modulation`) and tested in Node.
+### 7.5 Validation and cycle prevention [Ref §13.8]
+`validateModConnection` (pure, run by the commands, the patch loader and the UI's assign highlighting) refuses, with a user-facing message: unknown source or destination, a source that isn't a modulator, a parameter that isn't modulatable, self-modulation, log mapping on a range through zero, and **cycles**: the dependency graph has an edge source → target only when the target is a modulator; before adding A → B the validator searches for a path B ⇝ A and reports the loop (`Agitation 1 → Agitation 2 → Agitation 1`). Cycles therefore can't be created. A hand-edited file that contains one is loaded with the closing connection set aside and a warning; the compiler also excludes any connection that can't run (`inactiveModConnections`) before ordering, so evaluation can never recurse. Connections whose parameter disappears (Gen's component count lowered) stay in the patch, are listed as inactive with the reason, and come back with the parameter.
 
-### 7.6 Visualisation data path [Ref §10.7, §13.10]
-The engine reports *actual* modulated values, as [module, param, value] triples, for parameters the UI is displaying, at ≤ 30 Hz. Modulator activity scopes subscribe to a source's per-connection outputs. Nothing is simulated in the UI.
+### 7.6 Real-time evaluation and performance
+Sources tick at control rate (once per quantum: 375 Hz at 48 kHz). Audio-rate destinations (frequency, gain, pan, scan…) get per-sample buffers interpolated across the quantum: linearly, or geometrically for log-domain parameters (one `pow` per quantum, then multiplies), after one closed-form smoother step, so modulation never produces stair steps. `run()` allocates nothing; per connection per quantum it costs one tick and a few multiply-adds. Measured in Node (one core, 48 kHz, Gen + Gain + Agitation): 0 connections 37 µs per quantum; 100 → 93 µs; 400 → 115 µs; 1,000 → 198 µs (7.4% of real time). Main-thread traffic: only structural edits recompile; amount drags send `mod/update` messages (coalesced into one undo step); telemetry adds `modActivity` (every modulated parameter's effective value) and `modConnValues` (every connection's output) at 30 Hz.
 
----
+### 7.7 Visualisation data path [Ref §10.7, §13.10]
+The UI draws only what the engine reports: the glowing dot on a modulated control is the effective value from `modActivity`; editor and destination-list meters show `modConnValues`. The reachable band is computed on the main thread with the same maths (`modulationRange`).
+
+### 7.8 Not yet implemented (documented, not simplified away)
+- **Per-channel instances** (`perChannel`): the flag is stored; per-lane values arrive with the multichannel milestone (M6).
+- **True audio-rate sources** (`renderConnection`): every source is control-rate with interpolation.
+- **Exact trajectory resume** after a reload: instances restart from their seeds (reproducible, but not continued). Kernels already implement `serializeConnectionState`.
+- **Combine policies** other than sum (max, multiply, crossfade) [Ref §13.5 "future"].
+- Peak's audio-sidechain, module-event and modulation-threshold triggers (see DSP_NOTES §12).
 
 ## 8. Multichannel [Spec §11; Ref §1.4, §17]
 
@@ -487,3 +516,7 @@ JSON `atelier-field/patch`, schema 1, pretty-printed. `parsePatch` runs the migr
 - **Module services:** `ModuleViewProps.services` gives views commands (`engine.sendModuleCommand`), telemetry scalars, levels, asset state and file loading, without importing the engine into module code. Play's transport and scrubbing are commands; everything continuous is a parameter (modulation-ready).
 - **Randomisation:** `src/core/patch/randomize.ts` (pure, seeded mulberry32): a descriptor's `randomize` strategy if present, else spec-driven (normalised-domain steps for continuous parameters, random allowed values for enums/integers/booleans), honouring `randomization.enabled`, user exclusions and intensity.
 - **New code:** `src/modules/generators/play/`, `src/modules/processors/time/`, `src/audio/io/aiff.ts` (UI side, not audio thread), `src/core/assets/peaks.ts`, `src/ui/visualization/DbMeter.tsx`.
+
+## 23. Milestone 3: modulation engine
+
+See §7 for the design as built. Files added: `src/core/modulation/{math,graph,connection}.ts`, `src/audio/modulation/ModulationRuntime.ts`, `src/modules/modulators/{agitation,control,peak}/`, `src/ui/modulation/*`, `src/ui/panels/ErrorBoundary.tsx`; test patches in `tests/fixtures/`. Changed: `ModuleParams` (accumulators, interpolation, hysteresis), `EngineRuntime` (runs the modulation pass, routes modulator commands, telemetry), `compileGraph` (modulation order), `EngineSync` (`updateModulation` fast path), `AudioEngine` (`updateModulation`, `getModulatedValue`, `getModConnValue`), `ParamField` (modulation target and band), the patch loader (validated modulation).

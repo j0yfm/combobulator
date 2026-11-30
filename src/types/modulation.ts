@@ -38,6 +38,17 @@ export type ModCurve =
   | { kind: 'exponential'; amount: number } // bends the source curve; amount > 0 slow start, < 0 fast start
   | { kind: 'stepped'; steps: number };
 
+/**
+ * The space in which a relative connection's contribution is added to the destination
+ * (ARCHITECTURE §7.3). 'parameter' is the destination's own modulation domain and span
+ * (octaves for frequency and time, dB for gain, physical units for pan and phase,
+ * normalised for the rest). The others override it for this connection:
+ *   normalized  adds to the normalised fader position; amount 1 = the full range
+ *   linear      adds in physical units, linear across [min, max]; amount 1 = max − min
+ *   log         adds in octaves; amount 1 = log2(max / min) (only for ranges above 0)
+ */
+export type ModMapping = 'parameter' | 'normalized' | 'linear' | 'log';
+
 export interface ModTarget {
   moduleId: ModuleId;
   paramId: ParamId;
@@ -59,6 +70,8 @@ export interface ModConnection {
   /** Added after scaling, in units of the destination span (−1..1). */
   offset: number;
   curve: ModCurve;
+  /** Space the contribution is added in (relative mode). */
+  mapping: ModMapping;
   /** Optional clamp on this connection's contribution, in normalised destination units. */
   rangeMin: number | null;
   rangeMax: number | null;
@@ -68,6 +81,16 @@ export interface ModConnection {
   perChannel: boolean;
   /** Seed for this connection's instance state; reproducible when the patch is reloaded. */
   seed: Seed;
+  /** This instance's start phase / time offset (0..1 of the source's cycle or interval). */
+  phase: number;
+  /** This instance's rate as a multiple of the source's rate (0.125..8). */
+  rateScale: number;
+}
+
+/** Per-connection settings a modulator kernel reads from its instance (destination-specific trajectory). */
+export interface ModInstanceSettings {
+  phase: number;
+  rateScale: number;
 }
 
 /** Runtime view of a source's shared state for one control step. */
@@ -98,8 +121,12 @@ export interface ModulatorKernel<C = unknown> {
   beginStep(step: ModControlStep): void;
 
   /** Allocate instance state. Called on plan apply, never on the audio hot path. */
-  createConnectionState(seed: Seed, lane: number): C;
+  createConnectionState(seed: Seed, lane: number, settings: ModInstanceSettings): C;
   resetConnectionState(state: C, seed: Seed): void;
+  /** Destination-specific settings changed (phase, rate scale) without recreating the instance. */
+  configureConnection?(state: C, settings: ModInstanceSettings): void;
+  /** Module commands (Peak's manual trigger). */
+  handleCommand?(name: string, args: readonly number[]): void;
 
   /**
    * Advance one connection instance by one control step and return its value
@@ -138,7 +165,9 @@ export type ModValidation =
         | 'param-not-modulatable'
         | 'self-modulation'
         | 'cycle'
-        | 'duplicate-not-allowed';
+        | 'duplicate-not-allowed'
+        | 'invalid-mapping'
+        | 'unknown-connection';
       /** For 'cycle': the module IDs forming the loop, for the UI warning. */
       path?: ModuleId[];
       message: string;

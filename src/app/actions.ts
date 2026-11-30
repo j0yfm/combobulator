@@ -3,7 +3,9 @@
  * store's current document, commit the result (undoable) and turn
  * CommandErrors into notices instead of exceptions.
  */
-import type { AudioConnectionId, JsonObject, ModuleId } from '../types/common.ts';
+import type { AudioConnectionId, JsonObject, ModConnectionId, ModuleId } from '../types/common.ts';
+import type { ModTarget } from '../types/modulation.ts';
+import type { ModSettingsPatch } from '../core/modulation/connection.ts';
 import type { AudioEndpoint } from '../types/graph.ts';
 import type { PatchDocument } from '../types/patch.ts';
 import type { DescriptorRegistry } from '../core/graph/registry.ts';
@@ -88,6 +90,20 @@ export function createActions(store: PatchStore, registry: DescriptorRegistry, n
         return false;
       }
     },
+    /** Connect a modulator to a parameter. Returns the new connection ID (null with a notice if refused). */
+    addModulation(sourceId: ModuleId, target: ModTarget, settings: ModSettingsPatch = {}): ModConnectionId | null {
+      let id: ModConnectionId | null = null;
+      attempt((d) => {
+        const r = cmd.addModulation(d, registry, sourceId, target, settings);
+        id = r.id;
+        return r.doc;
+      });
+      return id;
+    },
+    removeModulation: (id: ModConnectionId) => attempt((d) => cmd.removeModulation(d, id)),
+    /** Edit connection settings; a drag on one setting coalesces into one undo step. */
+    updateModulation: (id: ModConnectionId, patch: ModSettingsPatch) =>
+      attempt((d) => cmd.updateModulation(d, registry, id, patch), { coalesceKey: `mod:${id}:${Object.keys(patch).sort().join(',')}` }),
     setAutoRoute: (on: boolean) => attempt((d) => cmd.setAutoRoute(d, registry, on)),
     setChannels: (n: number) => attempt((d) => cmd.setChannels(d, n)),
     renamePatch: (name: string) => attempt((d) => cmd.renamePatch(d, name), { coalesceKey: 'patch-name' }),

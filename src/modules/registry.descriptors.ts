@@ -8,5 +8,8 @@ import { gainDescriptor } from './processors/gain/descriptor.ts';
 import { testSignalDescriptor } from './generators/test-signal/descriptor.ts';
 import { playDescriptor } from './generators/play/descriptor.ts';
 import { timeDescriptor } from './processors/time/descriptor.ts';
+import { agitationDescriptor } from './modulators/agitation/descriptor.ts';
+import { controlDescriptor } from './modulators/control/descriptor.ts';
+import { peakDescriptor } from './modulators/peak/descriptor.ts';
 
-export const descriptorRegistry = createDescriptorRegistry([genDescriptor, playDescriptor, gainDescriptor, timeDescriptor, testSignalDescriptor]);
+export const descriptorRegistry = createDescriptorRegistry([genDescriptor, playDescriptor, gainDescriptor, timeDescriptor, agitationDescriptor, controlDescriptor, peakDescriptor, testSignalDescriptor]);

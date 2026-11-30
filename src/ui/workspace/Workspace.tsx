@@ -18,6 +18,10 @@ import { ModuleCard } from './ModuleCard.tsx';
 import { InsertSlot } from './InsertSlot.tsx';
 import { EngineNode } from './EngineNode.tsx';
 import { WireLayer } from './WireLayer.tsx';
+import { ModUiContext } from '../modulation/ModContext.ts';
+import { useModulationUi } from '../modulation/useModulationUi.ts';
+import { ModWireLayer } from '../modulation/ModWireLayer.tsx';
+import { ModEditor } from '../modulation/ModEditor.tsx';
 import { ConnectionList } from './ConnectionList.tsx';
 import { orient, parsePortKey, type PortRef } from './ports.ts';
 
@@ -31,6 +35,9 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
   const [layoutVersion, setLayoutVersion] = useState(0);
   const docRef = useRef(doc);
   docRef.current = doc;
+  const modUi = useModulationUi(doc, registry, actions);
+  const assigningName = modUi.assigning ? doc.graph.modules.find((m) => m.id === modUi.assigning)?.name : null;
+  const hasModulation = doc.graph.modulation.length > 0;
 
   const computeValidity = useCallback(
     (from: PortRef) => {
@@ -159,8 +166,9 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
   const mods = doc.graph.modules;
   return (
     <WorkspaceContext.Provider value={ctx}>
+     <ModUiContext.Provider value={modUi}>
       <div
-        className={`workspace${connecting ? ' connecting' : ''}`}
+        className={`workspace${connecting ? ' connecting' : ''}${modUi.assigning || modUi.dragging ? ' mod-assigning' : ''}`}
         onPointerDown={(e) => {
           if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('chain')) {
             setConnecting((c) => (c?.mode === 'pending' ? null : c));
@@ -168,6 +176,19 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
           }
         }}
       >
+        {assigningName && (
+          <p className="connect-hint mod-hint" role="status" style={{ ['--mod-color' as string]: modUi.colorOf(modUi.assigning!) }}>
+            Modulating from <strong>{assigningName}</strong>: click highlighted controls on any card (each gets its own instance).{' '}
+            <button type="button" className="toggle small on" onClick={modUi.stopAssign}>
+              Done
+            </button>
+          </p>
+        )}
+        {hasModulation && (
+          <button type="button" className={`toggle small mod-showall${modUi.showAll ? ' on' : ''}`} aria-pressed={modUi.showAll} onClick={() => modUi.setShowAll(!modUi.showAll)} title="Show every modulation line (otherwise only the modulator under the pointer or selected)">
+            ◈ Show all modulation
+          </button>
+        )}
         {connecting?.mode === 'pending' && (
           <p className="connect-hint" role="status">
             Choose a highlighted port to connect, or click empty space to cancel.
@@ -191,9 +212,12 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
           {mods.length === 0 && <p className="empty-hint">Press + to insert a generator such as Gen.</p>}
           <EngineNode kind="output" />
           <WireLayer container={chainEl} />
+          <ModWireLayer ui={modUi} container={chainEl} />
         </div>
         <ConnectionList />
+        {modUi.editor && <ModEditor ui={modUi} />}
       </div>
+     </ModUiContext.Provider>
     </WorkspaceContext.Provider>
   );
 }

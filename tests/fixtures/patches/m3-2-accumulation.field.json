@@ -1,0 +1,351 @@
+{
+  "format": "atelier-field/patch",
+  "schemaVersion": 1,
+  "id": "patch_22ec0cf5",
+  "name": "M3 test 2: accumulation (three modulators, one parameter)",
+  "createdAt": 1796076595801,
+  "modifiedAt": 1796076595802,
+  "appVersion": "0.4.0",
+  "audio": {
+    "channels": 2,
+    "inputMap": {
+      "kind": "auto",
+      "expansion": "duplicate",
+      "reduction": "fold"
+    },
+    "outputMap": {
+      "kind": "auto",
+      "expansion": "duplicate",
+      "reduction": "fold"
+    }
+  },
+  "graph": {
+    "modules": [
+      {
+        "id": "control_c96be6ce",
+        "type": "control",
+        "version": 1,
+        "name": "Control A",
+        "config": {},
+        "params": {
+          "value": 1,
+          "min": 0,
+          "max": 1,
+          "curve": 0,
+          "glide": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 33910947
+      },
+      {
+        "id": "control_eab3e798",
+        "type": "control",
+        "version": 1,
+        "name": "Control B",
+        "config": {},
+        "params": {
+          "value": 1,
+          "min": 0,
+          "max": 1,
+          "curve": 0,
+          "glide": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 390420532
+      },
+      {
+        "id": "agitation_90f3979b",
+        "type": "agitation",
+        "version": 1,
+        "name": "Agitation",
+        "config": {},
+        "params": {
+          "mode": 0,
+          "rate": 2,
+          "depth": 0,
+          "smooth": 0.5,
+          "variability": 0.3,
+          "distribution": 0,
+          "bias": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 919959152
+      },
+      {
+        "id": "gen-1",
+        "type": "gen",
+        "version": 1,
+        "name": "Gen 1",
+        "config": {
+          "components": 8
+        },
+        "params": {
+          "gain": 0,
+          "spread": 0,
+          "headroom": 1,
+          "detune": 0,
+          "component[0].on": 1,
+          "component[0].wave": 0,
+          "component[0].freq": 110,
+          "component[0].ratio": 1,
+          "component[0].ref": 0,
+          "component[0].fine": 0,
+          "component[0].amp": -12,
+          "component[0].phase": 0,
+          "component[0].width": 0.5,
+          "component[0].pos": 0.5,
+          "component[1].on": 0,
+          "component[1].wave": 0,
+          "component[1].freq": 220,
+          "component[1].ratio": 1,
+          "component[1].ref": 0,
+          "component[1].fine": 0,
+          "component[1].amp": -12,
+          "component[1].phase": 0,
+          "component[1].width": 0.5,
+          "component[1].pos": 0.5,
+          "component[2].on": 0,
+          "component[2].wave": 0,
+          "component[2].freq": 330,
+          "component[2].ratio": 1,
+          "component[2].ref": 0,
+          "component[2].fine": 0,
+          "component[2].amp": -12,
+          "component[2].phase": 0,
+          "component[2].width": 0.5,
+          "component[2].pos": 0.5,
+          "component[3].on": 0,
+          "component[3].wave": 0,
+          "component[3].freq": 440,
+          "component[3].ratio": 1,
+          "component[3].ref": 0,
+          "component[3].fine": 0,
+          "component[3].amp": -12,
+          "component[3].phase": 0,
+          "component[3].width": 0.5,
+          "component[3].pos": 0.5,
+          "component[4].on": 0,
+          "component[4].wave": 0,
+          "component[4].freq": 550,
+          "component[4].ratio": 1,
+          "component[4].ref": 0,
+          "component[4].fine": 0,
+          "component[4].amp": -12,
+          "component[4].phase": 0,
+          "component[4].width": 0.5,
+          "component[4].pos": 0.5,
+          "component[5].on": 0,
+          "component[5].wave": 0,
+          "component[5].freq": 660,
+          "component[5].ratio": 1,
+          "component[5].ref": 0,
+          "component[5].fine": 0,
+          "component[5].amp": -12,
+          "component[5].phase": 0,
+          "component[5].width": 0.5,
+          "component[5].pos": 0.5,
+          "component[6].on": 0,
+          "component[6].wave": 0,
+          "component[6].freq": 770,
+          "component[6].ratio": 1,
+          "component[6].ref": 0,
+          "component[6].fine": 0,
+          "component[6].amp": -12,
+          "component[6].phase": 0,
+          "component[6].width": 0.5,
+          "component[6].pos": 0.5,
+          "component[7].on": 0,
+          "component[7].wave": 0,
+          "component[7].freq": 880,
+          "component[7].ratio": 1,
+          "component[7].ref": 0,
+          "component[7].fine": 0,
+          "component[7].amp": -12,
+          "component[7].phase": 0,
+          "component[7].width": 0.5,
+          "component[7].pos": 0.5
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 1375190619
+      },
+      {
+        "id": "gain-1",
+        "type": "gain",
+        "version": 1,
+        "name": "Gain 1",
+        "config": {
+          "laneControls": 8
+        },
+        "params": {
+          "input": 0,
+          "gain": -6,
+          "balance": 0,
+          "width": 1,
+          "rotate": 0,
+          "invert": 0,
+          "mix": 1,
+          "lane[0].trim": 0,
+          "lane[0].mute": 0,
+          "lane[1].trim": 0,
+          "lane[1].mute": 0,
+          "lane[2].trim": 0,
+          "lane[2].mute": 0,
+          "lane[3].trim": 0,
+          "lane[3].mute": 0,
+          "lane[4].trim": 0,
+          "lane[4].mute": 0,
+          "lane[5].trim": 0,
+          "lane[5].mute": 0,
+          "lane[6].trim": 0,
+          "lane[6].mute": 0,
+          "lane[7].trim": 0,
+          "lane[7].mute": 0
+        },
+        "bypass": false,
+        "collapsed": false,
+        "state": null,
+        "assets": {},
+        "snapshots": [],
+        "seed": 3735707592
+      }
+    ],
+    "audio": [
+      {
+        "id": "chain:a:gen-1.out>gain-1.in",
+        "from": {
+          "kind": "module",
+          "moduleId": "gen-1",
+          "port": "out"
+        },
+        "to": {
+          "kind": "module",
+          "moduleId": "gain-1",
+          "port": "in"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      },
+      {
+        "id": "chain:a:gain-1.out>engine-output",
+        "from": {
+          "kind": "module",
+          "moduleId": "gain-1",
+          "port": "out"
+        },
+        "to": {
+          "kind": "engine-output"
+        },
+        "gainDb": 0,
+        "channelMap": null,
+        "feedback": false
+      }
+    ],
+    "modulation": [
+      {
+        "id": "m:control_c96be6ce>gen-1.component[0].freq",
+        "sourceId": "control_c96be6ce",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gen-1",
+          "paramId": "component[0].freq"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.25,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 4263166229,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:control_eab3e798>gen-1.component[0].freq",
+        "sourceId": "control_eab3e798",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gen-1",
+          "paramId": "component[0].freq"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": -0.125,
+        "polarity": "unipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 1689498874,
+        "phase": 0,
+        "rateScale": 1
+      },
+      {
+        "id": "m:agitation_90f3979b>gen-1.component[0].freq",
+        "sourceId": "agitation_90f3979b",
+        "sourceOutput": 0,
+        "target": {
+          "moduleId": "gen-1",
+          "paramId": "component[0].freq"
+        },
+        "enabled": true,
+        "mode": "relative",
+        "amount": 0.25,
+        "polarity": "bipolar",
+        "invert": false,
+        "offset": 0,
+        "curve": {
+          "kind": "parameter"
+        },
+        "mapping": "parameter",
+        "rangeMin": null,
+        "rangeMax": null,
+        "smoothingMs": 0,
+        "perChannel": false,
+        "seed": 1635238226,
+        "phase": 0,
+        "rateScale": 1
+      }
+    ]
+  },
+  "snapshots": [],
+  "random": {
+    "masterSeed": 1321409366,
+    "reproducible": true
+  },
+  "assets": [],
+  "settings": {
+    "morphDurationMs": 2000,
+    "autoRoute": true
+  }
+}

@@ -13,6 +13,9 @@
  *  - Invalid graphs (for example cycles) fall back to removing the offending
  *    connections, with a warning, rather than refusing the whole patch.
  */
+import type { ModConnection } from '../../types/modulation.ts';
+import { sanitizeModConnection } from '../modulation/connection.ts';
+import { validateModConnection } from '../modulation/graph.ts';
 import type { AudioConnectionId, JsonObject, JsonValue, ModuleId } from '../../types/common.ts';
 import type { AudioConnection, AudioEndpoint, ModuleInstance, PatchGraph } from '../../types/graph.ts';
 import type { PatchDocument } from '../../types/patch.ts';
@@ -210,7 +213,7 @@ function restoreGraph(raw: JsonObject, registry: DescriptorRegistry, warnings: s
   }
   if (unsupportedConnections.length && !unsupportedIds.size) warnings.push(`${unsupportedConnections.length} malformed connection(s) were set aside.`);
 
-  let graph: PatchGraph = { modules, audio, modulation: Array.isArray(raw['modulation']) ? (raw['modulation'] as unknown as PatchGraph['modulation']) : [] };
+  let graph: PatchGraph = { modules, audio, modulation: [] };
   // Repair: drop connections until the graph validates (cycles, bad ports, duplicates), keeping them in the file.
   for (let guard = 0; guard < 1000; guard++) {
     const v = validateAudioGraph(graph, registry);
@@ -221,6 +224,27 @@ function restoreGraph(raw: JsonObject, registry: DescriptorRegistry, warnings: s
     unsupportedConnections.push(graph.audio[bad] as unknown as JsonValue);
     graph = { ...graph, audio: graph.audio.filter((_, i) => i !== bad) };
   }
+  // Modulation: sanitise each connection, then add them one by one so invalid targets and
+  // cycles are caught; invalid ones are set aside (kept in the file) with a warning naming the reason.
+  const modulation: ModConnection[] = [];
+  const seenIds = new Set<string>();
+  for (const rc of Array.isArray(raw['modulation']) ? raw['modulation'] : []) {
+    const c = sanitizeModConnection(rc);
+    if (!c.id || !c.sourceId || !c.target.moduleId || !c.target.paramId || seenIds.has(c.id)) {
+      warnings.push('Set aside a malformed modulation connection.');
+      unsupportedConnections.push(rc as JsonValue);
+      continue;
+    }
+    const v = validateModConnection({ ...graph, modulation }, registry, c);
+    if (!v.ok) {
+      warnings.push(`Set aside a modulation connection: ${v.message}`);
+      unsupportedConnections.push(rc as JsonValue);
+      continue;
+    }
+    seenIds.add(c.id);
+    modulation.push(c);
+  }
+  graph = { ...graph, modulation };
   return { graph, unsupported: { modules: unsupportedModules, connections: unsupportedConnections } };
 }
 

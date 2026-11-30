@@ -18,6 +18,7 @@ import { Workspace } from '../ui/workspace/Workspace.tsx';
 import { EnginePanel } from '../ui/panels/EnginePanel.tsx';
 import { HelpPanel } from '../ui/panels/HelpPanel.tsx';
 import { Notices } from '../ui/panels/Notices.tsx';
+import { ErrorBoundary } from '../ui/panels/ErrorBoundary.tsx';
 
 export const store = new PatchStore(defaultPatch(descriptorRegistry));
 export const actions = createActions(store, descriptorRegistry, notify, assets);
@@ -97,7 +98,9 @@ export function App() {
       />
       {engineOpen && <EnginePanel />}
       <main className="main">
-        <Workspace doc={snap.doc} registry={descriptorRegistry} actions={actions} />
+        <ErrorBoundary>
+          <Workspace doc={snap.doc} registry={descriptorRegistry} actions={actions} />
+        </ErrorBoundary>
       </main>
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
       <Notices />

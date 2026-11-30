@@ -3,6 +3,10 @@
  * A static map, because dynamic import() isn't available in AudioWorkletGlobalScope.
  */
 import type { DspKernel } from '../types/dsp.ts';
+import type { ModulatorKernel } from '../types/modulation.ts';
+import { AgitationKernel } from './modulators/agitation/kernel.ts';
+import { ControlKernel } from './modulators/control/kernel.ts';
+import { PeakKernel } from './modulators/peak/kernel.ts';
 import type { RuntimeModuleRegistry } from '../audio/runtime/EngineRuntime.ts';
 import { descriptorRegistry } from './registry.descriptors.ts';
 import { TestSignalKernel } from './generators/test-signal/kernel.ts';
@@ -19,7 +23,14 @@ const factories: Record<string, () => DspKernel> = {
   'test-signal': () => new TestSignalKernel(),
 };
 
+const modulators: Record<string, () => ModulatorKernel<unknown>> = {
+  agitation: () => new AgitationKernel() as ModulatorKernel<unknown>,
+  control: () => new ControlKernel() as ModulatorKernel<unknown>,
+  peak: () => new PeakKernel() as ModulatorKernel<unknown>,
+};
+
 export const runtimeRegistry: RuntimeModuleRegistry = {
   descriptors: descriptorRegistry,
   createKernel: (type) => factories[type]?.() ?? null,
+  createModulator: (type) => modulators[type]?.() ?? null,
 };

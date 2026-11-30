@@ -35,10 +35,11 @@ export function GenView({ module, layout, setParam, endGesture, setConfig, servi
       {field('detune')}
       <div className="row2">
         {field('headroom')}
-        <div className="row2 tight">
         <button type="button" title="Randomise the components (harmonic, inharmonic, cluster, spread or sub families; undo with Ctrl+Z)" onClick={services.randomize}>
           ⚄ Random
         </button>
+      </div>
+      <div className="row2">
         <label className="select-field" title="Number of components (changing it keeps existing settings)">
           <span>Comps</span>
           <select value={count} onChange={(e) => setConfig({ components: Number(e.target.value) })}>
@@ -49,7 +50,7 @@ export function GenView({ module, layout, setParam, endGesture, setConfig, servi
             ))}
           </select>
         </label>
-        </div>
+        <span />
       </div>
 
       <div className="tiles" role="tablist" aria-label="Components">

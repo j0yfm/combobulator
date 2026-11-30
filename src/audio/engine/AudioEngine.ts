@@ -12,6 +12,7 @@
  * stalled. It's scheduled directly on the audio clock, independent of the
  * message port.
  */
+import type { ModConnection } from '../../types/modulation.ts';
 import type { PatchGraph } from '../../types/graph.ts';
 import type { EngineCommand, EngineReport, LimiterConfig } from '../../types/protocol.ts';
 import type { ChannelMapSpec } from '../../types/channels.ts';
@@ -624,6 +625,29 @@ export class AudioEngine {
     return this.#moduleLevels.get(moduleId);
   }
 
+  /**
+   * Live edit of one modulation connection's settings (amount, polarity,
+   * mapping, range, smoothing, enabled, phase, rate scale). No recompilation;
+   * the connection's instance state is kept. The stored graph is updated too.
+   */
+  updateModulation(conn: ModConnection): void {
+    if (this.#graph) this.#graph = { ...this.#graph, modulation: this.#graph.modulation.map((c) => (c.id === conn.id ? conn : c)) };
+    this.#send({ type: 'mod/update', id: conn.id, connection: conn, revision: this.#index?.revision ?? 0 });
+  }
+
+  /** Latest effective (modulated, smoothed) value of a modulated parameter, or undefined if it isn't modulated. */
+  getModulatedValue(moduleId: string, paramId: string): number | undefined {
+    return this.#modValues.get(`${moduleId}|${paramId}`);
+  }
+
+  /** Latest output of a modulation connection, in units of its span (−1..1 typical); undefined if inactive. */
+  getModConnValue(connId: string): number | undefined {
+    return this.#modConnValues.get(connId);
+  }
+
+  #modValues = new Map<string, number>();
+  #modConnValues = new Map<string, number>();
+
   #storeModuleLevels(r: TelemetryReport): void {
     const idx = this.#index;
     if (!idx || r.revision !== idx.revision || !r.moduleLevels) return; // indices from another revision: skip
@@ -643,6 +667,18 @@ export class AudioEngine {
         m.set(sc[k + 1]!, sc[k + 2]!);
       }
     }
+    this.#modValues.clear();
+    const act = r.modActivity;
+    if (act) {
+      for (let k = 0; k + 2 < act.length; k += 3) {
+        const id = byIndex[act[k]!];
+        const spec = id !== undefined ? idx.layouts[act[k]!]?.specs[act[k + 1]!] : undefined;
+        if (id && spec) this.#modValues.set(`${id}|${spec.id}`, act[k + 2]!);
+      }
+    }
+    this.#modConnValues.clear();
+    const cv = r.modConnValues;
+    if (cv && idx.modIndex) for (const [cid, i] of idx.modIndex) if (i < cv.length) this.#modConnValues.set(cid, cv[i]!);
   }
 
   /* ------------------------------ messaging ------------------------------ */
