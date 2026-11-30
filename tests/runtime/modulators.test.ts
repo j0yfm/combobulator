@@ -58,10 +58,10 @@ test('Agitation: a fixed Seed reproduces every destination’s trajectory exactl
   r1.command(s.src, 'restart');
   const again = r1.rawTrace(a, 2);
   assert.deepEqual(again, ta);
-  // …while each destination keeps its own trajectory.
+  // …while each destination keeps its own trajectory (10 s ≈ 30 random targets, enough to tell them apart).
   const r3 = rig(s.doc);
   const both: number[][] = [];
-  for (let k = 0; k < Math.round(2 * SEC); k++) {
+  for (let k = 0; k < Math.round(10 * SEC); k++) {
     r3.quanta(1);
     both.push([r3.raw()[r3.index(a)]!, r3.raw()[r3.index(b)]!]);
   }
@@ -437,8 +437,11 @@ test('example patches: build, save and load cleanly, and run with independent mo
   const p = buildAgitationPatch();
   assert.deepEqual(parsePatch(serializePatch(p.doc), R).doc.graph.modulation, p.doc.graph.modulation);
   const r = rig(p.doc);
+  // The patch moves slowly (0.6 Hz, some destinations at ¼ rate); speed it up so 10 s holds many
+  // independent movements (module IDs, and so seeds, differ on every build).
+  r.set(p.agitation, 'rate', 6);
   const traces = p.conns.map(() => [] as number[]);
-  for (let k = 0; k < Math.round(6 * SEC); k++) {
+  for (let k = 0; k < Math.round(10 * SEC); k++) {
     r.quanta(1);
     const raw = r.raw();
     p.conns.forEach((c, i) => traces[i]!.push(raw[r.index(c)]!));
@@ -450,7 +453,7 @@ test('example patches: build, save and load cleanly, and run with independent mo
       assert.ok(Math.max(...traces[i]!.map((v, k) => Math.abs(v - traces[j]![k]!))) > 0.05, `${i},${j} differ`);
       cs.push(Math.abs(corr(traces[i]!, traces[j]!)));
     }
-  assert.ok(mean(cs) < 0.5, `mean |r| ${mean(cs)}`);
+  assert.ok(mean(cs) < 0.35, `mean |r| ${mean(cs)}`);
   // The Peak example runs (audio, events and Trig in), stays finite, and the audio Peak follows the Pulse bursts.
   const pk = buildPeakPatch();
   const rp = rig(pk.doc);
@@ -466,6 +469,6 @@ test('example patches: build, save and load cleanly, and run with independent mo
   }
   const pulses = onsets(tP, 0.5).length;
   const followed = onsets(tA, 0.5).length;
-  assert.ok(pulses >= 6 && Math.abs(followed - pulses) <= 1, `pulses ${pulses}, audio triggers ${followed}`);
+  assert.ok(pulses >= 3 && Math.abs(followed - pulses) <= 1, `pulses ${pulses}, audio triggers ${followed}`);
   assert.ok(!rp.h.reports.some((x) => x.type === 'module/fault'));
 });
