@@ -1,10 +1,10 @@
-# ATELIER//FIELD
+# COMBOBULATOR
 
 A browser-based modular laboratory for experimental sound: generators, processors and stochastic modulators chained together and reshaped in real time. It runs entirely in the browser, as a static site on GitHub Pages, with no server, accounts or external services.
 
 > **Status: Milestone 1B.** A working modular workspace: Gen (multi-oscillator generator) and Gain modules, free routing with undo, and patches that persist. Modulation and the other processors come next. See [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-This is an original implementation inspired by the creative paradigm of modular sound-processing environments such as GRM Tools Atelier. It contains no proprietary code, assets or visual design. _ATELIER//FIELD_ is a working title.
+This is an original implementation inspired by the creative paradigm of modular sound-processing environments such as GRM Tools Atelier. It contains no proprietary code, assets or visual design. Formerly the working title _ATELIER//FIELD_. Internal identifiers (patch format `atelier-field/patch`, IndexedDB `atelier-field`) keep that name so existing patches and sessions stay compatible.
 
 ## What it will do
 - **Generators:** Gen (multi-component oscillator laboratory with audio-rate FM and AM), Play (manipulable audio-file playback)

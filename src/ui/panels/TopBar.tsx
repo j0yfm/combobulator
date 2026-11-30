@@ -31,7 +31,7 @@ export function TopBar({
   return (
     <header className="topbar">
       <div className="tb-group">
-        <span className="logo">ATELIER//FIELD</span>
+        <span className="logo">COMBOBULATOR</span>
         <button
           type="button"
           className={`transport${running ? ' on' : ''}`}

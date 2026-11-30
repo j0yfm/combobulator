@@ -44,7 +44,7 @@ test('the file format is human-readable and versioned', () => {
 test('rejects non-patches with a clear error', () => {
   assert.throws(() => parsePatch('{not json', R), PatchParseError);
   assert.throws(() => parsePatch('[]', R), /JSON object/);
-  assert.throws(() => parsePatch('{"format":"something-else"}', R), /Not an ATELIER\/\/FIELD patch/);
+  assert.throws(() => parsePatch('{"format":"something-else"}', R), /Not a Combobulator patch/);
 });
 
 test('unknown top-level fields are preserved in extra (never discarded)', () => {

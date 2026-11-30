@@ -1,6 +1,6 @@
 # ARCHITECTURE
 
-ATELIER//FIELD is a browser-based modular laboratory for experimental sound. This document is the architectural plan, written before any engine code (Prompt 0). The binding sources are the **Governing Project Specification** (here, "Spec") and the **Module-by-Module Technical Reference** ("Ref"). Section numbers in brackets point into them.
+COMBOBULATOR (working title ATELIER//FIELD) is a browser-based modular laboratory for experimental sound. This document is the architectural plan, written before any engine code (Prompt 0). The binding sources are the **Governing Project Specification** (here, "Spec") and the **Module-by-Module Technical Reference** ("Ref"). Section numbers in brackets point into them.
 
 Status: **Milestones 1A and 1B implemented**: engine runtime, AudioEngine facade, parameter system, graph compiler, output safety, worklet bundling (§20); module framework, Gen and Gain, patch commands, store, undo, engine sync, serialisation, session persistence and the workspace UI (§21). Modulation (§7), the full storage system (§10), snapshots and morph (§11) and recording (§12) remain designs.
 

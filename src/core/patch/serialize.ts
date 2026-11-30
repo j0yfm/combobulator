@@ -58,7 +58,7 @@ export function parsePatch(input: string | unknown, registry: DescriptorRegistry
     }
   }
   if (!isObj(raw)) throw new PatchParseError('A patch file must contain a JSON object');
-  if (raw['format'] !== PATCH_FORMAT) throw new PatchParseError(`Not an ATELIER//FIELD patch (format is "${String(raw['format'])}")`);
+  if (raw['format'] !== PATCH_FORMAT) throw new PatchParseError(`Not a Combobulator patch (format is "${String(raw['format'])}")`);
   const warnings: string[] = [];
 
   let version = num(raw['schemaVersion'], 0);
