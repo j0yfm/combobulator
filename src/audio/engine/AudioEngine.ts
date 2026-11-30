@@ -60,6 +60,19 @@ export interface EngineStatus {
   sinkSelectionSupported: boolean;
   faults: Array<{ moduleId: string; message: string }>;
   lastError: string | null;
+  /**
+   * Increments every time a new engine instance starts (init after shutdown or error).
+   * Decoded assets live inside the engine, so a new generation means they must be loaded again.
+   */
+  assetGeneration: number;
+  /** Asset IDs whose decoded audio is resident in the current engine. */
+  loadedAssets: ReadonlySet<string>;
+}
+
+/** Decoded audio handed to the engine. The channel buffers are transferred (detached on the main thread). */
+export interface DecodedAudio {
+  sampleRate: number;
+  channels: Float32Array[];
 }
 
 export type TelemetryReport = Extract<EngineReport, { type: 'telemetry' }>;
@@ -111,6 +124,12 @@ export class AudioEngine {
   #lastCpuPublish = 0;
   /** Latest per-module output peaks (per lane), keyed by module ID. Read by card meters. */
   #moduleLevels = new Map<string, Float32Array>();
+  /** Latest kernel telemetry values: moduleId → (key → value). */
+  #moduleScalars = new Map<string, Map<number, number>>();
+  /** assetId → asset-table index (allocated on first reference; stable for the engine's lifetime). */
+  #assetIndex = new Map<string, number>();
+  #nextAssetIndex = 0;
+  #pendingAssets = new Map<string, DecodedAudio>();
 
   constructor(opts: AudioEngineOptions) {
     this.#opts = opts;
@@ -135,6 +154,8 @@ export class AudioEngine {
       sinkSelectionSupported: false,
       faults: [],
       lastError: null,
+      assetGeneration: 0,
+      loadedAssets: new Set(),
     };
   }
 
@@ -189,7 +210,9 @@ export class AudioEngine {
   }
 
   async #doInit(): Promise<void> {
-    this.#update({ state: 'initializing', lastError: null, faults: [] });
+    this.#assetIndex.clear();
+    this.#nextAssetIndex = 0;
+    this.#update({ state: 'initializing', lastError: null, faults: [], loadedAssets: new Set(), assetGeneration: this.#status.assetGeneration + 1 });
     const ctx = this.#platform.createContext({ latencyHint: 'interactive' });
     this.#ctx = ctx;
 
@@ -248,6 +271,8 @@ export class AudioEngine {
 
     this.#send({ type: 'telemetry/subscribe', streams: [{ kind: 'engine', maxHz: this.#opts.telemetryHz ?? 30 }] });
     this.#sendOutputConfig();
+    for (const [id, data] of this.#pendingAssets) this.#sendAsset(id, data);
+    this.#pendingAssets.clear();
     if (this.#graph) this.#compileAndSend(this.#graph, 1);
     this.#onContextState();
   }
@@ -385,7 +410,10 @@ export class AudioEngine {
   }
 
   #compileAndSend(graph: PatchGraph, fadeMs: number): void {
-    const settings: { channels: number; inputMap?: ChannelMapSpec; outputMap?: ChannelMapSpec } = { channels: this.#status.channels };
+    const settings: { channels: number; inputMap?: ChannelMapSpec; outputMap?: ChannelMapSpec; assetIndex: (id: string) => number } = {
+      channels: this.#status.channels,
+      assetIndex: (id) => this.#assetIndexFor(id),
+    };
     if (this.#inputMap) settings.inputMap = this.#inputMap;
     if (this.#outputMap) settings.outputMap = this.#outputMap;
     const { plan, index } = compileGraph(graph, this.#opts.registry, settings, this.#revision + 1);
@@ -539,6 +567,58 @@ export class AudioEngine {
     this.#update({ outputDeviceId: deviceId });
   }
 
+  /* ------------------------------ assets ------------------------------ */
+
+  #assetIndexFor(assetId: string): number {
+    let i = this.#assetIndex.get(assetId);
+    if (i === undefined) {
+      i = this.#nextAssetIndex++;
+      this.#assetIndex.set(assetId, i);
+    }
+    return i;
+  }
+
+  /**
+   * Hand decoded audio to the engine. The channel buffers are transferred, so
+   * the caller's arrays become detached: the main thread keeps no second copy.
+   * Before the engine is running, the data is queued and sent on init.
+   */
+  loadAsset(assetId: string, data: DecodedAudio): void {
+    if (!this.#node || this.#status.state === 'initializing') {
+      this.#pendingAssets.set(assetId, data);
+      return;
+    }
+    this.#sendAsset(assetId, data);
+  }
+
+  #sendAsset(assetId: string, data: DecodedAudio): void {
+    const index = this.#assetIndexFor(assetId);
+    const frames = data.channels[0]?.length ?? 0;
+    const buffers = data.channels.map((c) => c.buffer as ArrayBuffer);
+    this.#send({ type: 'asset/load', assetIndex: index, sampleRate: data.sampleRate, channels: buffers, frames }, buffers);
+    this.#update({ loadedAssets: new Set([...this.#status.loadedAssets, assetId]) });
+  }
+
+  /** Free an asset's decoded audio in the engine (modules referencing it go silent). */
+  releaseAsset(assetId: string): void {
+    const index = this.#assetIndex.get(assetId);
+    this.#pendingAssets.delete(assetId);
+    if (index === undefined) return;
+    this.#send({ type: 'asset/release', assetIndex: index });
+    const next = new Set(this.#status.loadedAssets);
+    next.delete(assetId);
+    this.#update({ loadedAssets: next });
+  }
+
+  isAssetLoaded(assetId: string): boolean {
+    return this.#status.loadedAssets.has(assetId) || this.#pendingAssets.has(assetId);
+  }
+
+  /** Latest kernel telemetry value for a module (for example Play's position), or undefined. */
+  getModuleScalar(moduleId: string, key: number): number | undefined {
+    return this.#moduleScalars.get(moduleId)?.get(key);
+  }
+
   /** Latest output peak per lane of a module (0..1+), or undefined if not playing. */
   getModuleLevels(moduleId: string): Float32Array | undefined {
     return this.#moduleLevels.get(moduleId);
@@ -548,8 +628,20 @@ export class AudioEngine {
     const idx = this.#index;
     if (!idx || r.revision !== idx.revision || !r.moduleLevels) return; // indices from another revision: skip
     const lanes = r.moduleLevelLanes;
+    const byIndex: string[] = [];
     for (const [id, i] of idx.moduleIndex) {
+      byIndex[i] = id;
       this.#moduleLevels.set(id, r.moduleLevels.subarray(i * lanes, (i + 1) * lanes));
+    }
+    const sc = r.moduleScalars;
+    if (sc) {
+      for (let k = 0; k + 2 < sc.length; k += 3) {
+        const id = byIndex[sc[k]!];
+        if (!id) continue;
+        let m = this.#moduleScalars.get(id);
+        if (!m) this.#moduleScalars.set(id, (m = new Map()));
+        m.set(sc[k + 1]!, sc[k + 2]!);
+      }
     }
   }
 

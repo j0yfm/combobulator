@@ -6,7 +6,7 @@ import type { DescriptorRegistry } from '../graph/registry.ts';
 import { addModule, autoChain, createGraph, createModuleInstance, hashSeed, newId } from '../graph/ops.ts';
 import { DEFAULT_MAP } from '../channels/map.ts';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';
 
 export function emptyPatch(opts: { name?: string; channels?: number; seed?: Seed } = {}): PatchDocument {
   const now = Date.now();

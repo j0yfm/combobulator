@@ -479,3 +479,11 @@ JSON `atelier-field/patch`, schema 1, pretty-printed. `parsePatch` runs the migr
 
 ### 21.7 Boundary rules (enforced)
 `src/app/**` now follows the UI rule as well: it may import the engine facade and core, never DSP, runtime or kernels. The kernel registry is imported only by the worklet bundle.
+
+## 22. Milestone 2A: Gen, Play, Gain, Time
+
+- **Assets (main thread):** `src/app/assets.ts` (AssetManager) owns import (hash → IndexedDB → decode → peaks → `engine.loadAsset`, which transfers the buffers) and keeps the engine in step with the patch: on every patch change and every new engine generation it (re)loads each referenced asset, marking unstored ones *missing*. Peaks are cached in IndexedDB (`assetPeaks`) and in memory; the decoded audio exists only in the engine.
+- **Binding:** `setModuleAsset` writes `module.assets[slot] = {assetId, fileName}` and keeps `doc.assets` (AssetRefs with metadata) deduplicated and pruned. Because EngineSync's structure key includes `module.assets`, a binding change recompiles; `compileGraph` resolves asset IDs to runtime indices through the engine, and the runtime calls `attachAsset` only when a module's index changes.
+- **Module services:** `ModuleViewProps.services` gives views commands (`engine.sendModuleCommand`), telemetry scalars, levels, asset state and file loading, without importing the engine into module code. Play's transport and scrubbing are commands; everything continuous is a parameter (modulation-ready).
+- **Randomisation:** `src/core/patch/randomize.ts` (pure, seeded mulberry32): a descriptor's `randomize` strategy if present, else spec-driven (normalised-domain steps for continuous parameters, random allowed values for enums/integers/booleans), honouring `randomization.enabled`, user exclusions and intensity.
+- **New code:** `src/modules/generators/play/`, `src/modules/processors/time/`, `src/audio/io/aiff.ts` (UI side, not audio thread), `src/core/assets/peaks.ts`, `src/ui/visualization/DbMeter.tsx`.

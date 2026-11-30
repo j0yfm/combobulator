@@ -1,9 +1,19 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-11-30, Milestone 1B (audio graph, module framework, interactive workspace)._
+_Last updated: 2026-11-30, Milestone 2A (Gen, Play, Gain, Time)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M2A
+| Area | What exists | Where |
+|---|---|---|
+| **Play** | file loading (button, drop), WAV/AIFF/browser formats, metadata, zoomable waveform (loop region, start marker, playhead), scrub/seek/loop/start gestures; transport play/pause/stop/restart; speed (log 1/16–16×), reverse, loop in/out, start, scan, crossfade, gain; two-head crossfades, Hermite reads, native-rate playback | `src/modules/generators/play/`, `src/app/assets.ts`, `src/audio/io/aiff.ts`, `src/core/assets/peaks.ts` |
+| **Time** | per-lane delay lines, 1–8 taps (ratio, level, position, send), feedback ≤120% through low/high cut, drive, diffusion, cross-feed, DC block and bounded saturator; tape/jump time changes; mix, gain; configurable max time with memory budget | `src/modules/processors/time/` |
+| **Gen** additions | ratio following (`ref` + `ratio`), detune, randomisation strategy, mixer overview | `src/modules/generators/gen/` |
+| **Gain** additions | equal-power pan/balance, dB meter with peak hold | `src/modules/processors/gain/`, `src/ui/visualization/DbMeter.tsx` |
+| Randomise | ⚄ on every card; seeded, parameter-aware, exclusions, intensity; one undo step | `src/core/patch/randomize.ts` |
+| Assets | hashing, IndexedDB storage, peaks cache, decode, transfer to engine, reload on engine restart, missing-file relinking | `src/app/assets.ts` |
 
 ## Implemented in M1B
 | Area | What exists | Where |
@@ -22,7 +32,8 @@ _Last updated: 2026-11-30, Milestone 1B (audio graph, module framework, interact
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **138/138** (unit 88, runtime 50) on Node 22.
+- `npm test`: **162/162** (unit 93, runtime 69) on Node 22.
+- **M2A in Chromium (sandbox build under `/combobulator/`):** 19/19 checks: WAV and AIFF loading with metadata, playback, playhead, pause, scrub while paused, resume, file replacement, Time insertion and chaining, 120% feedback bounded, Gain meter, randomise + undo, bypass, no faults, file restored from IndexedDB after reload, no console errors. Plus the 30 M1B workspace checks.
 - Strict type check of all sources and tests. React components were checked against a minimal React type stand-in (the real `@types/react` wasn't installable in the build environment), so JSX attribute names were not type-checked here.
 - Architecture boundary check passes.
 - **Chromium under `/atelier-field/`:** 30/30 workspace checks plus the 4 repository Playwright specs (`tests/e2e/*.spec.ts`), run through a stand-in for `@playwright/test`.
@@ -37,14 +48,23 @@ Legend: ✗ not started · ◐ partial · ✓ done
 
 | Module | Functional | Real DSP | Params work | Discoverable | Serialises | Restores | Audio tested | Mod tested | Perf | Limits documented |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Gen | ◐ core (see below) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
+| Gen | ◐ (FM/AM/solo left) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
+| Play | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
 | Gain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
-| Play, Band, Pitch, Time, Comb, Viz | ✗ | | | | | | | | | |
+| Time | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ (M3) | ◐ | ✓ |
+| Band, Pitch, Comb, Viz | ✗ | | | | | | | | | |
 | Agitation, Control, Peak | ✗ | | | | | | | | | |
 
-**Gen: what's left (Milestone 2):** ratio mode with reference components (Ref §2.4), audio-rate FM/AM/PM between components and from a sidechain input (§2.8–2.9), solo, and the parameter-aware randomisation strategy (§2.11).
+**Gen: what's left:** audio-rate FM/AM/PM between components and from a sidechain input (Ref §2.8–2.9) and solo. Ratio following and randomisation are done.
+
+**Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
+- **No modulation yet** (Milestone 3). Play's scan, speed and loop points and Time's time and feedback are ordinary parameters with audio-rate buffers, so they are ready for it.
+- **Play:** no time-stretching (speed changes pitch and duration together). A loop that ends at the very end of the file fades out and in across the wrap (a short dip, never a click). Scrubbing follows the pointer through a 12 ms smoother, so very fast flicks are softened. Deep zoom is limited by the 2048-bucket overview (fine detail is not drawn beyond about 2048 points per file).
+- **Files:** formats other than WAV, AIFF/AIFF-C PCM and float depend on the browser (Chrome decodes MP3, FLAC, OGG, M4A/AAC; compressed AIFF-C is refused with a message). Decoded audio over 768 MB is refused. Files live in this browser's IndexedDB; a patch moved to another browser shows “missing file” until the file is loaded again.
+- **Time:** the memory budget (64 MB) can shorten the maximum time on very wide buses (32 channels × 30 s doesn't fit; the delay is clamped). Tape mode bends pitch by design; use jump for pitch-free time changes. Taps with ratio > 1 can read up to 2× the base time.
+- **Randomise** has no intensity or exclusion UI yet (the command supports both; the dice uses full intensity). Snapshot-based randomise/morph is M5.
 - **Triangle anti-aliasing is modest:** 2-point PolyBLAMP gains about 3 dB below 5 kHz and is neutral near 8 kHz. A triangle's own aliasing is already 26–53 dB down; a 4-point BLAMP is noted as a refinement (DSP_NOTES §2).
 - **Wires on narrow screens:** hidden below 640 px wide, where the connections list is the routing view.
 - **Esc always panics,** including while a menu or the library is open (safety first). Click outside to close menus.
@@ -57,8 +77,9 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | # | Milestone | Status |
 |---|---|---|
 | M1A | Real-time engine foundation | done (confirmed on your machine) |
-| **M1B** | Graph, module framework, workspace | **done, awaiting review** |
-| M2 | Gen complete, Play, Time | next |
+| M1B | Graph, module framework, workspace | done |
+| **M2A** | Gen, Play, Gain, Time | **done, awaiting review** |
+| M2B+ | (per the prompt sequence) | next |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |
 | M5 | Patch system, snapshots, randomisation, morph | basic persistence done here |

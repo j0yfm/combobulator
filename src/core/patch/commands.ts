@@ -7,7 +7,7 @@
  */
 import type { AudioConnectionId, JsonObject, ModuleId } from '../../types/common.ts';
 import type { AudioConnection, AudioEndpoint, ModuleInstance, PatchGraph } from '../../types/graph.ts';
-import type { PatchDocument } from '../../types/patch.ts';
+import type { AssetRef, PatchDocument } from '../../types/patch.ts';
 import { MAX_ENGINE_CHANNELS } from '../../types/channels.ts';
 import type { DescriptorRegistry } from '../graph/registry.ts';
 import {
@@ -231,4 +231,23 @@ export function setChannels(doc: PatchDocument, channels: number): PatchDocument
 /** Rename the patch. Not trimmed (the field is edited live); an empty name is allowed and shown as "Untitled" on export. */
 export function renamePatch(doc: PatchDocument, name: string): PatchDocument {
   return { ...doc, name: name.slice(0, 80), modifiedAt: Date.now() };
+}
+
+/**
+ * Bind an audio asset to a module's asset slot (or clear it with null). The
+ * AssetRef is recorded in doc.assets (deduplicated by ID); refs no module uses
+ * any more are dropped from the document (the stored file itself is kept in
+ * IndexedDB, so undo can bring it back).
+ */
+export function setModuleAsset(doc: PatchDocument, registry: DescriptorRegistry, id: ModuleId, slot: string, ref: AssetRef | null): PatchDocument {
+  const m = moduleById(doc, id);
+  const desc = m && registry.get(m.type);
+  if (!m || !desc) throw new CommandError(`Unknown module ${id}`, 'unknown-module');
+  if (!desc.assetSlots.some((s) => s.id === slot)) throw new CommandError(`${desc.displayName} has no asset slot "${slot}"`, 'invalid-value');
+  const graph = updateModule(doc.graph, id, (x) => ({ ...x, assets: { ...x.assets, [slot]: ref ? { assetId: ref.id, fileName: ref.fileName } : null } }));
+  const used = new Set<string>();
+  for (const mm of graph.modules) for (const b of Object.values(mm.assets)) if (b) used.add(b.assetId);
+  const assets = doc.assets.filter((a) => used.has(a.id) && a.id !== ref?.id);
+  if (ref) assets.push(ref);
+  return { ...doc, graph, assets, modifiedAt: Date.now() };
 }

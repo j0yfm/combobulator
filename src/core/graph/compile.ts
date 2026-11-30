@@ -16,6 +16,8 @@ import { DEFAULT_MAP } from '../channels/map.ts';
 
 export interface CompileSettings {
   channels: number;
+  /** Maps an asset ID to its runtime asset-table index (allocated by the engine). Absent → no assets attached. */
+  assetIndex?: (assetId: string) => number;
   inputMap?: ChannelMapSpec;
   outputMap?: ChannelMapSpec;
 }
@@ -74,6 +76,11 @@ export function compileGraph(
     });
     moduleIndex.set(m.id, modules.length);
     layouts.push(layout);
+    const assetIndices: Record<string, number> = {};
+    for (const slot of desc.assetSlots) {
+      const binding = m.assets[slot.id];
+      assetIndices[slot.id] = binding && settings.assetIndex ? settings.assetIndex(binding.assetId) : -1;
+    }
     modules.push({
       id: m.id,
       type: m.type,
@@ -81,7 +88,7 @@ export function compileGraph(
       nominal,
       bypass: m.bypass,
       state: m.state,
-      assetIndices: {},
+      assetIndices,
       seed: m.seed >>> 0,
     });
   }

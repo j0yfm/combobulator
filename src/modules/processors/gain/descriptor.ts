@@ -31,7 +31,7 @@ function buildParams(n: number): ParamSpec[] {
   const params: ParamSpec[] = [
     decibelParam({ id: 'input', label: 'Input', min: -60, max: 24, default: 0, description: 'Input gain before all channel processing' }),
     decibelParam({ id: 'gain', label: 'Gain', min: -60, max: 24, default: 0, description: 'Output gain; the minimum is silence' }),
-    continuousParam({ id: 'balance', label: 'Balance', min: -1, max: 1, default: 0, precision: 2, domain: 'physical', span: 2, rate: 'audio', description: 'Attenuates the channels on the side opposite the balance direction (generalised to any channel count)' }),
+    continuousParam({ id: 'balance', label: 'Pan', min: -1, max: 1, default: 0, precision: 2, domain: 'physical', span: 2, rate: 'audio', description: 'Pan / stereo balance with an equal-power law: the side opposite the direction is attenuated, reaching silence at the end of travel (generalised to any channel count)' }),
     continuousParam({ id: 'width', label: 'Width', min: 0, max: 1, default: 1, precision: 2, description: '1 = channels unchanged; 0 = every channel carries the mean of all channels' }),
     integerParam({ id: 'rotate', label: 'Rotate', min: 0, max: 31, default: 0, description: 'Shifts channel i to channel i + rotate (wrapping around)' }),
     booleanParam({ id: 'invert', label: 'Invert', default: false, description: 'Polarity inversion of the processed signal' }),

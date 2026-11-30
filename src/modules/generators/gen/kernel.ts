@@ -18,14 +18,17 @@ const K = GEN_COMPONENT_PARAMS.length;
 const P_GAIN = 0;
 const P_SPREAD = 1;
 const P_HEADROOM = 2;
+const P_DETUNE = 3;
 const C_ON = 0;
 const C_WAVE = 1;
 const C_FREQ = 2;
-const C_FINE = 3;
-const C_AMP = 4;
-const C_PHASE = 5;
-const C_WIDTH = 6;
-const C_POS = 7;
+const C_RATIO = 3;
+const C_REF = 4;
+const C_FINE = 5;
+const C_AMP = 6;
+const C_PHASE = 7;
+const C_WIDTH = 8;
+const C_POS = 9;
 
 const W_SINE = 0;
 const W_TRI = 1;
@@ -59,6 +62,8 @@ export class GenKernel implements DspKernel {
   #laneFrom: Float32Array[] = []; // lane gains at quantum start
   #laneTo: Float32Array[] = []; // lane gains at quantum end
   #scratch = new Float32Array(128);
+  /** Per-component effective frequency for this quantum (needed by components that reference it). */
+  #freqs: Float32Array[] = [];
   #headroom = 1;
   #gateStep = 1;
   #xfadeLen = 240;
@@ -97,6 +102,8 @@ export class GenKernel implements DspKernel {
     this.#noise.length = count;
     this.#pink.length = count;
     this.#count = count;
+    this.#freqs = [];
+    for (let c = 0; c < count; c++) this.#freqs.push(new Float32Array(ctx.maxFrames));
     this.#lanes = ctx.channels;
     this.#laneFrom = [];
     this.#laneTo = [];
@@ -134,6 +141,24 @@ export class GenKernel implements DspKernel {
     const count = this.#count;
     const scratch = this.#scratch;
 
+    // Pass 1: effective frequency of every component, in order, so references (always lower-numbered) are ready.
+    const detune = p.value(P_DETUNE);
+    for (let c = 0; c < count; c++) {
+      const base = G + c * K;
+      const ref = (p.value(base + C_REF) | 0) - 1; // 0 = free → −1
+      const fineCents = p.value(base + C_FINE) + (count > 1 ? detune * ((2 * c) / (count - 1) - 1) : 0);
+      const mul = Math.pow(2, fineCents / 1200);
+      const dst = this.#freqs[c]!;
+      if (ref >= 0 && ref < c) {
+        const src = this.#freqs[ref]!;
+        const ratio = p.buffer(base + C_RATIO);
+        for (let i = 0; i < frames; i++) dst[i] = src[i]! * ratio[i]! * mul;
+      } else {
+        const f = p.buffer(base + C_FREQ);
+        for (let i = 0; i < frames; i++) dst[i] = f[i]! * mul;
+      }
+    }
+
     // Headroom target: total linear amplitude of the components that are (or are becoming) active.
     let ampSum = 0;
 
@@ -159,8 +184,7 @@ export class GenKernel implements DspKernel {
       laneGains(pos + (target - pos) * spread, lanes, to);
       if (!this.#lanesPrimed) from.set(to);
 
-      const freq = p.buffer(base + C_FREQ);
-      const fineMul = Math.pow(2, p.value(base + C_FINE) / 1200);
+      const freq = this.#freqs[c]!;
       const amp = p.buffer(base + C_AMP);
       const phaseOff = p.buffer(base + C_PHASE);
       const width = p.value(base + C_WIDTH);
@@ -174,7 +198,7 @@ export class GenKernel implements DspKernel {
       let ampPeak = 0;
 
       for (let i = 0; i < frames; i++) {
-        const f = freq[i]! * fineMul;
+        const f = freq[i]!;
         const dt = f / sr;
         ph += dt;
         ph -= Math.floor(ph);

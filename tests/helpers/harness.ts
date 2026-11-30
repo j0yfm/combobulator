@@ -17,7 +17,11 @@ export interface Harness {
   descriptors: DescriptorRegistry;
   revision: number;
   index: PlanIndex | null;
-  apply(graph: PatchGraph, opts?: { channels?: number; fadeMs?: number }): PlanIndex;
+  apply(graph: PatchGraph, opts?: { channels?: number; fadeMs?: number; assets?: Record<string, number> }): PlanIndex;
+  /** Load an asset into the runtime's asset table (index → decoded channels). */
+  loadAsset(index: number, sampleRate: number, channels: Float32Array[]): void;
+  /** Send a module command by module ID. */
+  command(moduleId: string, name: string, args?: number[]): void;
   /** Render `quanta` blocks; returns one concatenated buffer per hardware lane. */
   render(quanta: number, input?: Float32Array[]): Float32Array[];
   renderSeconds(s: number): Float32Array[];
@@ -38,7 +42,8 @@ export function createHarness(opts: { hwOut?: number; outputDefaults?: boolean; 
     index: null,
     apply(graph, o = {}) {
       h.revision++;
-      const { plan, index } = compileGraph(graph, descriptors, { channels: o.channels ?? 2 }, h.revision);
+      const assets = o.assets;
+      const { plan, index } = compileGraph(graph, descriptors, { channels: o.channels ?? 2, ...(assets ? { assetIndex: (id: string) => assets[id] ?? -1 } : {}) }, h.revision);
       rt.handle({ type: 'graph/apply', plan, fadeMs: o.fadeMs ?? 15 });
       h.index = index;
       return index;
@@ -52,6 +57,14 @@ export function createHarness(opts: { hwOut?: number; outputDefaults?: boolean; 
         for (let c = 0; c < hwOut; c++) out[c]!.set(block[c]!, q * Q);
       }
       return out;
+    },
+    loadAsset(i, sampleRate, channels) {
+      rt.handle({ type: 'asset/load', assetIndex: i, sampleRate, channels: channels.map((c) => c.slice().buffer as ArrayBuffer), frames: channels[0]!.length });
+    },
+    command(moduleId, name, args = []) {
+      const m = h.index?.moduleIndex.get(moduleId);
+      if (m === undefined) throw new Error(`no module ${moduleId}`);
+      rt.handle({ type: 'module/command', module: m, name, args, revision: h.revision });
     },
     renderSeconds(s) {
       return h.render(Math.ceil((s * SR) / Q));

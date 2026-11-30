@@ -4,6 +4,21 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.3.0 — 2026-11-30 — Milestone 2A: Gen, Play, Gain, Time
+#### Added
+- **Play** (new): local file loading (button or drag-and-drop; WAV, AIFF/AIFF-C, and whatever the browser decodes: MP3, FLAC, OGG, M4A…); play, pause, stop, restart, seek; speed 1/16×–16× (log), reverse, loop with loop in/out, start position, scan offset (continuous position offset, modulation-ready), crossfade length, gain. Two read heads with equal-power crossfades for every jump (seek, restart, loop wrap, reverse, start after stop); 4-point Hermite interpolation; plays at the file's own sample rate without a resampled copy. Zoomable waveform with loop region, start marker and live playhead; drag to scrub (audible, tape-like, also while paused), Alt+drag sets the loop, Shift+click sets the start, double-click seeks; file metadata.
+- **Time** (new): multi-tap delay. Per-channel delay lines (max 1–30 s, 64 MB budget), 1–8 taps with on, ratio of the base time, level, position across channels and feedback send; feedback 0–120% with low cut, high cut, drive, diffusion (allpasses) and cross-channel feed inside the loop; DC blocker and bounded soft saturator so feedback can't run away; tape (glide, pitch bends) and jump (30 ms crossfade) delay-time behaviour; dry/wet and output gain.
+- **Gen:** components can follow a lower-numbered component at a frequency ratio (harmonic, inharmonic, near-unison); global detune (symmetric cents spread); parameter-aware randomisation (harmonic, inharmonic, cluster, spread and sub families, amplitudes normalised); mixer overview (amplitude bar in each tile).
+- **Gain:** dB level meter with peak hold and numeric readout.
+- **Randomise** (⚄) on every module card: parameter-aware, seeded, one undo step; modules can supply their own strategy (Gen does).
+- Asset pipeline: SHA-256 deduplication, original files stored in IndexedDB, waveform peaks cached, decoded audio transferred to the engine (no copy kept on the main thread), automatic reload after a page reload or engine restart, “missing file” state with relinking. AIFF decoder (PCM 8–32 bit, sowt, fl32/fl64).
+- Commands: `setModuleAsset`, `randomizeModule`. Module views get engine services (commands, telemetry scalars, levels, assets).
+- 24 new tests (unit 5, runtime 19), a browser check script for 2A, and a manual test procedure (TESTING §10).
+
+#### Changed
+- **Gain balance is now equal-power** (labelled Pan): g = min(1, √2·cos(π/4·(1 − b·loc))); −5.3 dB at half travel instead of the linear −6 dB.
+- Parameter display gained a `ratio` format (×1.500).
+
 ### 0.2.0 — 2026-11-30 — Milestone 1B: audio graph, module framework, interactive workspace
 #### Added
 - **Gen** (oscillator core): up to 16 components; band-limited sine, triangle, saw, square, pulse; white and pink noise; per-component frequency, fine, amplitude, phase offset, pulse width, position; generator gain, spread, automatic headroom; click-free enable and waveform changes.

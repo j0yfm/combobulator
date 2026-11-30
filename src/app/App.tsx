@@ -4,7 +4,7 @@
  * into the AudioEngine; the session autosaves to IndexedDB.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { engine } from './engine.ts';
+import { assets, engine } from './engine.ts';
 import { descriptorRegistry } from '../modules/registry.descriptors.ts';
 import { PatchStore } from './store/PatchStore.ts';
 import { EngineSync } from './store/EngineSync.ts';
@@ -20,11 +20,15 @@ import { HelpPanel } from '../ui/panels/HelpPanel.tsx';
 import { Notices } from '../ui/panels/Notices.tsx';
 
 export const store = new PatchStore(defaultPatch(descriptorRegistry));
-export const actions = createActions(store, descriptorRegistry, notify);
+export const actions = createActions(store, descriptorRegistry, notify, assets);
 const sync = new EngineSync(store, engine, { onError: (m) => notify(`Engine: ${m}`, 'error') });
 
 // Debug and smoke-test handles (read-mostly).
-Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync });
+// Keep every audio file the patch references loaded in the engine (re-decoded from IndexedDB when needed).
+assets.sync(store.getDoc());
+store.subscribe(() => assets.sync(store.getDoc()));
+
+Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync, __atelierAssets: assets });
 
 export function App() {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);

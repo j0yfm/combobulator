@@ -14,6 +14,7 @@ export function formatValue(spec: ParamSpec, value: number): string {
     const precision = value < 10 ? 3 : value < 100 ? 2 : 1;
     return `${value.toFixed(precision)} Hz`;
   }
+  if (spec.display === 'ratio') return `×${value < 10 ? value.toFixed(3) : value.toFixed(2)}`;
   if (spec.display === 'percent') return `${(value * 100).toFixed(Math.max(0, spec.displayPrecision - 2))}%`;
   const text = value.toFixed(spec.displayPrecision);
   return spec.unit ? `${text} ${spec.unit}` : text;

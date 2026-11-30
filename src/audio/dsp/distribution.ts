@@ -21,14 +21,17 @@ export function laneGains(position: number, lanes: number, out: Float32Array): v
 }
 
 /**
- * Generalised balance for N lanes. Lanes sit evenly on [−1, 1]; balance
- * b ∈ [−1, 1]. A lane is attenuated linearly as the balance points away from
- * its side: g = 1 − max(0, −b · loc). At N = 2 this is a conventional linear
- * balance control (b = +1 silences lane 0); at b = 0 every lane is unity.
+ * Generalised equal-power balance/pan for N lanes. Lanes sit evenly on
+ * [−1, 1]; b ∈ [−1, 1]. Per lane: g = min(1, √2·cos(π/4·(1 − b·loc))).
+ * At b = 0 every lane is unity; at b = ±1 the opposite side is silent; the
+ * centre lane (odd N) is always unity. At N = 2 this is the usual constant-power
+ * balance law (−5.3 dB at half travel instead of the linear law's −6 dB). A
+ * mono source duplicated to both lanes is panned with equal power.
  */
 export function balanceGains(balance: number, lanes: number, out: Float32Array): void {
+  const b = balance < -1 ? -1 : balance > 1 ? 1 : balance;
   for (let i = 0; i < lanes; i++) {
     const loc = lanes === 1 ? 0 : -1 + (2 * i) / (lanes - 1);
-    out[i] = Math.max(0, 1 - Math.max(0, -balance * loc));
+    out[i] = Math.min(1, Math.SQRT2 * Math.cos((Math.PI / 4) * (1 - b * loc)));
   }
 }

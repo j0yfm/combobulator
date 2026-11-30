@@ -11,7 +11,8 @@ import { viewFor } from '../../modules/registry.views.ts';
 import { useWorkspace } from './WorkspaceContext.tsx';
 import { Port } from './Port.tsx';
 import { ModuleMeter } from '../visualization/ModuleMeter.tsx';
-import { engine } from '../../app/engine.ts';
+import { assets, engine } from '../../app/engine.ts';
+import type { ModuleServices } from './moduleView.ts';
 
 export const MODULE_DRAG_TYPE = 'application/x-atelier-module';
 
@@ -26,6 +27,21 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
   const layout = layoutFor(desc, module.config);
   const View = viewFor(module.type);
   const id = module.id as ModuleId;
+  const services: ModuleServices = {
+    command: (name, args = []) => void engine.sendModuleCommand(id, name, args),
+    scalar: (key) => engine.getModuleScalar(id, key),
+    levels: () => engine.getModuleLevels(id),
+    asset: (slot) => {
+      const b = module.assets[slot] ?? null;
+      const ref = b ? (ws.doc.assets.find((a) => a.id === b.assetId) ?? null) : null;
+      return { ref, fileName: b?.fileName ?? null, info: b ? assets.info(b.assetId) : undefined };
+    },
+    loadFile: (slot, file) => ws.actions.loadFile(id, slot, file),
+    clearAsset: (slot) => void ws.actions.setAsset(id, slot, null),
+    subscribeAssets: assets.subscribe,
+    assetVersion: assets.getVersion,
+    randomize: () => void ws.actions.randomize(id),
+  };
   const selected = ws.selectedModule === id;
   const isConnected = (dir: 'in' | 'out', port: string) =>
     ws.doc.graph.audio.some((c) => {
@@ -107,6 +123,9 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
           >
             ⏻
           </button>
+          <button type="button" className="icon" title="Randomise parameters (parameter-aware; undo with Ctrl+Z)" aria-label={`Randomise ${module.name}`} onClick={() => ws.actions.randomize(id)}>
+            ⚄
+          </button>
           <button type="button" className="icon" title="Duplicate" aria-label={`Duplicate ${module.name}`} onClick={() => ws.actions.duplicate(id)}>
             ⧉
           </button>
@@ -145,6 +164,7 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
           setParam={(paramId, value) => ws.actions.setParam(id, paramId, value)}
           endGesture={ws.actions.endGesture}
           setConfig={(patch) => ws.actions.setConfig(id, patch)}
+          services={services}
         />
       )}
       <div className="card-move">

@@ -2,8 +2,9 @@
 import type { ModuleViewProps } from '../../../ui/workspace/moduleView.ts';
 import { ParamField } from '../../../ui/controls/ParamField.tsx';
 import { laneParamId } from './descriptor.ts';
+import { DbMeter } from '../../../ui/visualization/DbMeter.tsx';
 
-export function GainView({ module, layout, channels, setParam, endGesture }: ModuleViewProps) {
+export function GainView({ module, layout, channels, setParam, endGesture, services }: ModuleViewProps) {
   const spec = (id: string) => layout.specs[layout.indexOf[id]!]!;
   const field = (id: string, label?: string) => {
     const s = spec(id);
@@ -15,6 +16,7 @@ export function GainView({ module, layout, channels, setParam, endGesture }: Mod
 
   return (
     <div className="params">
+      <DbMeter levels={services.levels} label={module.name} />
       {field('input')}
       {field('gain')}
       {field('balance')}

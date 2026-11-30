@@ -6,5 +6,7 @@ import { createDescriptorRegistry } from '../core/graph/registry.ts';
 import { genDescriptor } from './generators/gen/descriptor.ts';
 import { gainDescriptor } from './processors/gain/descriptor.ts';
 import { testSignalDescriptor } from './generators/test-signal/descriptor.ts';
+import { playDescriptor } from './generators/play/descriptor.ts';
+import { timeDescriptor } from './processors/time/descriptor.ts';
 
-export const descriptorRegistry = createDescriptorRegistry([genDescriptor, gainDescriptor, testSignalDescriptor]);
+export const descriptorRegistry = createDescriptorRegistry([genDescriptor, playDescriptor, gainDescriptor, timeDescriptor, testSignalDescriptor]);

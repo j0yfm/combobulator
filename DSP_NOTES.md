@@ -25,7 +25,13 @@ All blocks are allocation-free after construction and are unit-tested in Node.
 
 ---
 
-## 2. Gen [Ref §2]: oscillator core ✅ M1B (FM/AM/ratio/randomise: M2)
+## 2. Gen [Ref §2]: oscillator core ✅ M1B, ratios/detune/randomise ✅ M2A (FM/AM: later)
+
+**Added in M2A**
+- **Ratio following:** each component has `ref` (free, or C1…C{n−1}: only lower-numbered components, so there are no cycles) and `ratio` (1/64–64, log). A following component's frequency is computed per sample in component order: f_c = f_ref · ratio · 2^(fine/1200). Its own Frequency control is hidden while it follows.
+- **Detune:** 0–100 cents, spread symmetrically across the components (−d … +d), added to each component's fine tuning.
+- **Randomisation strategy** (`randomizeGen`): picks a family (harmonic, inharmonic, cluster, spread, sub), sets components after the first to follow C1 at family-appropriate ratios, normalises amplitudes so the linear sum is about 1, honours exclusions and intensity.
+
 
 **As implemented (M1B)**
 - **Components:** 1–16 (config, default 8), one shared routine over flat per-component state.
@@ -76,7 +82,21 @@ All blocks are allocation-free after construction and are unit-tested in Node.
 
 ---
 
-## 3. Play [Ref §3]
+## 3. Play [Ref §3] ✅ M2A
+
+**As implemented**
+- **Assets:** the main thread hashes the file (SHA-256, deduplication), stores the original bytes in IndexedDB, decodes (AIFF by our own parser; WAV at its header sample rate via an OfflineAudioContext at that rate, so nothing is resampled; other formats at the engine rate), computes a 2048-bucket min/max overview, and **transfers** the channel buffers to the engine. The runtime holds one copy, shared by every Play instance.
+- **Rate:** speed (log 1/16–16, 30 ms smoothing, audio-rate buffer) × fileRate/engineRate.
+- **Heads:** H (current) and F (fading). Seek, restart, loop wrap, start-after-finish and direction change copy H into F, move H, and equal-power crossfade (sin/cos) over X-fade ms (0.5–500 ms; at a loop wrap, at most half the loop's duration at the current rate). Reads are 4-point Hermite, then advance (sample-exact playback at speed 1, tested to 1e-6).
+- **Loop:** when H crosses the loop's far edge it wraps inside (modulo the loop length) with the crossfade; F carries on past the edge while fading (post-wrap crossfade). A head starting before the loop plays into it. Loops shorter than 2 ms are ignored. Emits `loop-wrap`.
+- **Reverse:** a boolean; switching crossfades between the two directions. *(Reference: signed rate through zero. Changed so reverse is an instant, click-free switch; a continuous through-zero rate can come with modulation.)*
+- **Transport gate:** 6 ms fade on play/pause/stop; stop returns to the start position after its fade; end of file without loop stops and emits `play-stop`.
+- **Scrub:** while dragging, H follows the pointer target through a 12 ms one-pole, so the sound has the drag's speed and direction (audible while paused).
+- **Scan:** −1…1 of the file added to the read position (wraps), 40 ms smoothing, audio-rate: continuous position offset for modulation.
+- **Channels:** engine lane l reads file channel l mod F (mono files feed every lane).
+- **Telemetry:** position (0–1), playing, loaded, at 30 Hz.
+
+### Original plan
 
 **Asset model:** decoded once to planar float32 at the context rate, held in the runtime AssetTable, and shared by every instance through `attachAsset`. The UI uses precomputed peak overviews (min/max per 256/2048/16384-frame bins), computed during import.
 
@@ -134,7 +154,18 @@ Three modes, each with real processing and honest limits:
 
 ---
 
-## 6. Time [Ref §6]
+## 6. Time [Ref §6] ✅ M2A
+
+**As implemented**
+- **Lines:** one power-of-two circular buffer per lane, long enough for 2 × max time (taps can read at ratio 2), capped at 64 MB in total. Max time is a config (1, 2, 5, 10, 20, 30 s).
+- **Taps:** 1–8 (config, default 4). Per tap: on, ratio (0.01–2 of Time), level (dB), position (equal-power across lanes, as Gain's pan law), feedback send (0–1). Lane gains are smoothed (15 ms).
+- **Time behaviour:** *tape*: the kernel's time follows the parameter through a one-pole (Glide 5–3000 ms), so changes bend pitch; *jump*: a change of more than 0.2% starts a 30 ms equal-power crossfade between the old and new read positions.
+- **Feedback loop per lane:** Σ(tap × send) → cross-feed from the previous lane (Cross 0–1; ping-pong at 2 channels) → TPT one-pole high-pass (Low cut) → one-pole low-pass (High cut) → 2 Schroeder allpasses (4.7 and 11.3 ms, gain 0.6 × Diffuse) → DC blocker (5 Hz) → saturator v/(1 + (v/1.5)⁴)^¼ with pre-gain 1 + 4·Drive (−0.3 dB at 0.5 with no drive; |out| < 1.5 always) → × Feedback (0–1.2) → written with the input, clamped to ±4. Tested: 30 s at 120% feedback, full drive and diffusion, loud input: peak < 8 and finite; decays once feedback is lowered.
+- **Output:** dry·(1 − mix) + Σ taps·mix, × output gain. `reset()` (panic) clears lines and filter state.
+
+*Differences from the plan below:* 8 taps not 16; tap times are ratios of one base time (one control moves the whole rhythm); sends 0–1; one-pole cuts instead of a resonant SVF; 2 allpasses; fixed neighbour cross-feed instead of a rotate amount; algebraic saturator instead of tanh (cheaper, same bound).
+
+### Original plan
 
 **Buffers:** one circular delay line per lane. The maximum delay is configurable (default 10 s), limited by a memory budget of about 64 MB across lanes (for example 32 lanes × 10 s × 48 kHz × 4 B = 61 MB). The UI shows the effective maximum.
 
@@ -152,7 +183,9 @@ Three modes, each with real processing and honest limits:
 
 ## 7. Gain [Ref §7] ✅ M1B
 
-**As implemented:** input gain (dB, per sample) → **width** (`x·w + mean·(1−w)`; w = 0 gives every lane the mean) → **rotate** (lane i → (i + r) mod N; changes crossfade over 8 ms) → **per-lane trim and mute** (`laneControls`, default 8; lane i uses control i mod count; gains interpolated across the quantum) → **balance** (lanes evenly on [−1, 1], g = 1 − max(0, −b·loc), interpolated across the quantum) → **output gain** (dB, per sample) → **invert** → **mix** with the untouched input. Unity settings pass audio through bit-exactly (tested to 1e-6). The level indicator is the card meter (the module's output peak per lane).
+**M2A:** balance is now an **equal-power** pan law, g = min(1, √2·cos(π/4·(1 − b·loc))) (centre unity, −5.3 dB at half travel, silent at the end). The view has a dB meter (−60…+6 dBFS, 1.5 s peak hold, readout).
+
+**As implemented (M1B):** input gain (dB, per sample) → **width** (`x·w + mean·(1−w)`; w = 0 gives every lane the mean) → **rotate** (lane i → (i + r) mod N; changes crossfade over 8 ms) → **per-lane trim and mute** (`laneControls`, default 8; lane i uses control i mod count; gains interpolated across the quantum) → **balance** (lanes evenly on [−1, 1], g = 1 − max(0, −b·loc), interpolated across the quantum) → **output gain** (dB, per sample) → **invert** → **mix** with the untouched input. Unity settings pass audio through bit-exactly (tested to 1e-6). The level indicator is the card meter (the module's output peak per lane).
 
 ### Original plan
 

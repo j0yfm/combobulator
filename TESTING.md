@@ -104,6 +104,7 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 | 2026-11-30 | Prompt 0 | — | — | — | Strategy only. Interface typecheck passes; Node loads the `.ts` sources directly (type stripping verified). |
 | 2026-11-30 | M1A | 50 ✅ | 24 ✅ | 24/24 checks ✅ (sandbox Chromium) | Unit: parameters 13, channels 6, graph 12, AudioEngine 18, worklet bundle 1 (= 50). Runtime: 24. The browser run used an esbuild build standing in for Vite (Vite could not be installed in the build environment), served under `/atelier-field/` with root paths returning 404. `tests/e2e/engine.spec.ts` encodes the same checks for `npm run test:e2e` but hasn't been run through @playwright/test yet. Bugs found and fixed by the tests: limiter release could overshoot the ceiling on sustained input; removed edges were dropped instead of faded and their module never disposed; log-domain smoothing settled 1 ulp off target. |
 | 2026-11-30 | M1B | 88 ✅ | 50 ✅ | 30/30 workspace checks + 4/4 specs ✅ (sandbox Chromium) | New unit suites: commands 17, serialisation 11, store and sync 10. New runtime suites: Gen and Gain DSP 21, workspace integration 5. The repository specs (`tests/e2e/engine.spec.ts`, `workspace.spec.ts`) were run through a small stand-in for `@playwright/test`. Bugs found by the browser run: the wire layer measured before its container existed (no wires drawn); wire hit areas, then insert slots, covered the ports; wires behind cards were hidden. Test-design corrections: the Hann window masked triangle aliasing (switched to Blackman–Harris); the safety clip masked "headroom off" and narrow-pulse DC. |
+| 2026-11-30 | M2A | 93 ✅ | 69 ✅ | 19/19 M2A checks + 30/30 workspace checks ✅ (sandbox Chromium) | New: `runtime/modules2a` (Play 9, Time 6, Gen 2, randomise 2), `unit/assets` (AIFF 2, WAV header, peaks, asset command). Bugs found by the tests: the feedback saturator compressed moderate levels (0.6 feedback measured as 0.31 per repeat; replaced with a sharper-knee curve); zero-intensity randomise drifted by float rounding; Play advanced before reading (one-sample offset). |
 
 ## 8. What the M1A tests cover
 
@@ -144,3 +145,30 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 6. Try Gain's output to its own input: refused, with a message.
 7. Ctrl+Z repeatedly: every step undoes cleanly.
 8. Reload the page: the patch returns. Export, then New, then Import: the patch returns.
+
+## 10. Milestone 2A: coverage and test procedure
+
+| Requested area | Where |
+|---|---|
+| Graph interaction | `runtime/modules2a` (Play → Time chains, shared assets), browser (insert, chain order, bypass) |
+| Transitions | Play seek/restart/loop/reverse crossfades (maxStep bounds); Time tape/jump changes; Gen ratio following while the reference moves |
+| Safety | Time 120% feedback for 30 s bounded and finite; decay after lowering; no faults with missing assets |
+| Sample loading | `unit/assets` (AIFF 16/24-bit, sowt, fl32, refused ima4; WAV rate; peaks; asset command and save/load); browser (WAV and AIFF via the file input, metadata, IndexedDB restore after reload) |
+| Delay stability | Time: sample-accurate delay, tap ratios and positions, feedback ratio per repeat, high-cut darkening, mix 0 = dry |
+| Playback | sample-exact at speed 1; speeds 0.5/1/2; 24 kHz file at its own pitch; reverse; end-of-file stop; scrub while paused; mono → every lane, stereo kept |
+| Bypass | M1B bypass tests apply to every module; browser toggles Time's bypass while playing |
+| Parameter changes | Gen detune and ratio; Time time changes in both modes; randomise determinism, ranges, exclusions, intensity 0 |
+
+### Manual test procedure (M2A)
+Open https://j0yfm.github.io/combobulator/ (Ctrl+F5 after a deploy). Keep the volume low at first.
+1. **Start audio.** The default patch (Gen → Gain) plays a quiet tone; Gain's dB meter moves and shows a reading.
+2. **Gen.** Press ⚄ Random a few times: you hear different harmonic, inharmonic and cluster chords; Ctrl+Z steps back. Select tile 2, set *Follows* to C1 and change Ratio: it tracks component 1. Raise Detune: the chord beats and widens.
+3. **Gain.** Drag Pan fully left and right: one side goes silent, the centre stays at full level, no clicks.
+4. **Play.** From the library (+), insert Play at the start and remove Gen (or bypass it). Load a WAV, then an AIFF (button or drag a file onto the card). Check the metadata line, the waveform and the moving playhead.
+   - ▶ ❚❚ ■ ⟲ work without clicks; ■ returns to the start marker.
+   - Drag across the waveform while paused: you hear the scrub. Alt+drag sets a loop (amber), Shift+click moves the start marker, double-click seeks, the wheel zooms (+ − ↔ also).
+   - Turn Loop on and shorten the loop to well under a second: the wraps are smooth; change X-fade to hear the difference.
+   - Speed 0.25×–4× (pitch and duration together), Reverse (switches smoothly), Scan (moves the read point).
+5. **Time.** Insert Time after Play. Change Time (tape mode glides with a pitch bend; jump mode changes without one). Turn up Feedback to 120% with Drive and Diffuse: it sustains and saturates but stays bounded; lower it and the tail dies away. Try Low/High cut, Cross (ping-pong) and the tap tiles (ratio, level, position, send).
+6. **Bypass, duplicate, remove** each module while playing: no clicks. Press Esc at any time to silence everything.
+7. **Reload the page** and start audio: the patch and the loaded file come back without reloading the file.

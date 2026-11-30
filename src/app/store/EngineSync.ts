@@ -24,7 +24,7 @@ export interface EngineTarget {
 
 export function structureKey(doc: PatchDocument): string {
   return JSON.stringify({
-    m: doc.graph.modules.map((m) => [m.id, m.type, m.config]),
+    m: doc.graph.modules.map((m) => [m.id, m.type, m.config, m.assets]),
     a: doc.graph.audio,
   });
 }

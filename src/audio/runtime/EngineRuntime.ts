@@ -12,7 +12,7 @@
  */
 import type { CompiledGraph, CompiledModule } from '../../types/graph.ts';
 import type { EngineCommand, EngineReport, LimiterConfig } from '../../types/protocol.ts';
-import type { Bus, DspKernel, KernelInitContext, ProcessBlock } from '../../types/dsp.ts';
+import type { AudioAssetView, Bus, DspKernel, KernelInitContext, ProcessBlock, TelemetrySink } from '../../types/dsp.ts';
 import type { ModuleDescriptor } from '../../types/modules.ts';
 import type { ChannelMapSpec } from '../../types/channels.ts';
 import type { DescriptorRegistry } from '../../core/graph/registry.ts';
@@ -86,6 +86,8 @@ class RtModule {
   incoming: RtEdge[][] = [];
   /** Main-output peak per lane since the last telemetry report (card meters). */
   peak: Float32Array = new Float32Array(2);
+  /** Asset-table index currently attached per asset slot. */
+  assetIdx: Record<string, number> = {};
 
   constructor(cm: CompiledModule, desc: ModuleDescriptor, kernel: DspKernel, params: ModuleParams) {
     this.id = cm.id;
@@ -164,6 +166,8 @@ export class EngineRuntime {
   #currentFrame = 0;
 
   #modules = new Map<string, RtModule>();
+  /** Decoded audio shared by every module that references it (no per-instance copies). */
+  #assets = new Map<number, AudioAssetView>();
   /** Plan-index addressing for fast-path commands (parallel to CompiledGraph.modules). */
   #planModules: RtModule[] = [];
   #edges: RtEdge[] = [];
@@ -240,6 +244,9 @@ export class EngineRuntime {
   }
   get liveEdgeIds(): string[] {
     return this.#edges.filter((e) => !e.removing).map((e) => e.id);
+  }
+  get assetCount(): number {
+    return this.#assets.size;
   }
   get moduleCount(): number {
     return this.#modules.size;
@@ -354,9 +361,28 @@ export class EngineRuntime {
         this.#post({ type: 'state/response', requestId: msg.requestId, states });
         return;
       }
+      case 'asset/load': {
+        const data = msg.channels.map((b) => new Float32Array(b));
+        const view: AudioAssetView = { assetIndex: msg.assetIndex, sampleRate: msg.sampleRate, channels: data.length, frames: msg.frames, data };
+        this.#assets.set(msg.assetIndex, view);
+        for (const m of this.#modules.values()) {
+          for (const slot of m.desc.assetSlots) {
+            if (m.assetIdx[slot.id] === msg.assetIndex) this.#guard(m, () => m.kernel.attachAsset?.(slot.id, view));
+          }
+        }
+        this.#post({ type: 'asset/loaded', assetIndex: msg.assetIndex, frames: msg.frames, channels: data.length });
+        return;
+      }
+      case 'asset/release': {
+        this.#assets.delete(msg.assetIndex);
+        for (const m of this.#modules.values()) {
+          for (const slot of m.desc.assetSlots) {
+            if (m.assetIdx[slot.id] === msg.assetIndex) this.#guard(m, () => m.kernel.attachAsset?.(slot.id, null));
+          }
+        }
+        return;
+      }
       case 'mod/update':
-      case 'asset/load':
-      case 'asset/release':
       case 'morph/start':
       case 'morph/position':
       case 'morph/cancel':
@@ -454,6 +480,7 @@ export class EngineRuntime {
       m.bypass.set(cm.bypass ? 1 : 0, m.bypass.value === (cm.bypass ? 1 : 0) ? 0 : this.#ms(BYPASS_FADE_MS));
       m.events.stampIndex = rank;
       m.emitted.stampIndex = rank;
+      this.#syncAssets(m, cm.assetIndices);
       planModules[rank] = m;
     });
     for (const m of this.#modules.values()) if (!planIds.has(m.id) && !m.dying) this.#retire(m);
@@ -510,6 +537,16 @@ export class EngineRuntime {
     this.#revision = plan.revision;
     this.#rebuildOrder();
     this.#post({ type: 'graph/applied', revision: plan.revision });
+  }
+
+  /** Attach or detach assets for a module whose slot→index mapping may have changed. */
+  #syncAssets(m: RtModule, indices: Record<string, number>): void {
+    for (const slot of m.desc.assetSlots) {
+      const idx = indices[slot.id] ?? -1;
+      if (m.assetIdx[slot.id] === idx) continue;
+      m.assetIdx[slot.id] = idx;
+      this.#guard(m, () => m.kernel.attachAsset?.(slot.id, this.#assets.get(idx) ?? null));
+    }
   }
 
   #createModule(cm: CompiledModule, desc: ModuleDescriptor): RtModule {
@@ -857,6 +894,18 @@ export class EngineRuntime {
     this.#limiter.minGain = 1;
     let faulted = 0;
     for (const m of this.#modules.values()) if (m.faulted) faulted++;
+    const scalars: number[] = [];
+    this.#planModules.forEach((m, i) => {
+      if (!m?.kernel.writeTelemetry || m.faulted) return;
+      const sink: TelemetrySink = {
+        scalar: (key, value) => {
+          scalars.push(i, key, value);
+        },
+        frame: () => {},
+      };
+      this.#guard(m, () => m.kernel.writeTelemetry!(sink));
+    });
+    const moduleScalars = new Float64Array(scalars);
     const lanes = this.#channels;
     const moduleLevels = new Float32Array(this.#planModules.length * lanes);
     this.#planModules.forEach((m, i) => {
@@ -881,8 +930,9 @@ export class EngineRuntime {
         revision: this.#revision,
         moduleLevels,
         moduleLevelLanes: lanes,
+        moduleScalars,
       },
-      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer],
+      [outPeak.buffer, outRms.buffer, inPeak.buffer, inRms.buffer, moduleLevels.buffer, moduleScalars.buffer],
     );
     this.#clipMask = 0;
     this.#cpuPeak = 0;

@@ -220,11 +220,12 @@ test('Gain: per-channel trim and mute; channels beyond the controls reuse them (
   assert.deepEqual(out.map((l) => peak(tail(l)) === 0), [true, false, true, false]);
 });
 
-test('Gain: balance law (+1 silences channel 1; centre is unity)', () => {
+test('Gain: equal-power pan/balance law (+1 silences channel 1; centre unity; half travel −5.3 dB)', () => {
   let { out } = render(graphOf(src(), ['gain', 'gn', { balance: 1 }]), 0.3);
   assert.ok(peak(tail(out[0]!)) < 1e-6 && peak(tail(out[1]!)) > 0.3);
   ({ out } = render(graphOf(src(), ['gain', 'gn', { balance: -0.5 }]), 0.3));
-  assert.ok(Math.abs(peak(tail(out[1]!)) / peak(tail(out[0]!)) - 0.5) < 0.01);
+  const expected = Math.SQRT2 * Math.cos((3 * Math.PI) / 8);
+  assert.ok(Math.abs(peak(tail(out[1]!)) / peak(tail(out[0]!)) - expected) < 0.01, `${peak(tail(out[1]!)) / peak(tail(out[0]!))}`);
 });
 
 test('Gain: width 0 sends the mean to every channel; rotate moves channels', () => {

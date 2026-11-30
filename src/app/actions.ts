@@ -12,10 +12,17 @@ import { defaultPatch } from '../core/patch/document.ts';
 import { parsePatch, serializePatch } from '../core/patch/serialize.ts';
 import type { PatchStore } from './store/PatchStore.ts';
 import type { Notify } from '../ui/notices.ts';
+import type { AssetRef } from '../types/patch.ts';
+import { randomizeModule } from '../core/patch/randomize.ts';
+
+/** What actions need from the asset manager (kept minimal so tests can pass a fake). */
+export interface AssetImporter {
+  importFile(file: File): Promise<AssetRef>;
+}
 
 export type Actions = ReturnType<typeof createActions>;
 
-export function createActions(store: PatchStore, registry: DescriptorRegistry, notify: Notify) {
+export function createActions(store: PatchStore, registry: DescriptorRegistry, notify: Notify, assets?: AssetImporter) {
   const attempt = (fn: (doc: PatchDocument) => PatchDocument, opts: { coalesceKey?: string } = {}): boolean => {
     try {
       store.commit(fn(store.getDoc()), opts);
@@ -65,6 +72,21 @@ export function createActions(store: PatchStore, registry: DescriptorRegistry, n
       });
       if (ok && switched) notify('Routing switched to manual: other connections were kept, and new modules are no longer wired automatically.', 'info');
       return ok;
+    },
+    /** Parameter-aware randomisation (one undo step). Without a seed, a fresh random one is used. */
+    randomize: (id: ModuleId, intensity = 1, seed = (Math.random() * 2 ** 32) >>> 0) =>
+      attempt((d) => randomizeModule(d, registry, id, { seed, intensity })),
+    setAsset: (id: ModuleId, slot: string, ref: AssetRef | null) => attempt((d) => cmd.setModuleAsset(d, registry, id, slot, ref)),
+    /** Import a local audio file and bind it to a module's slot. */
+    async loadFile(id: ModuleId, slot: string, file: File): Promise<boolean> {
+      if (!assets) return false;
+      try {
+        const ref = await assets.importFile(file);
+        return attempt((d) => cmd.setModuleAsset(d, registry, id, slot, ref));
+      } catch (e) {
+        notify((e as Error).message, 'error');
+        return false;
+      }
     },
     setAutoRoute: (on: boolean) => attempt((d) => cmd.setAutoRoute(d, registry, on)),
     setChannels: (n: number) => attempt((d) => cmd.setChannels(d, n)),

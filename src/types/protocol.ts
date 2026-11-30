@@ -90,6 +90,8 @@ export type EngineReport =
   /** Transport gate reached silence after a stop request; the context can now be suspended safely. */
   | { type: 'transport/stopped' }
   | { type: 'graph/applied'; revision: number }
+  /** Decoded audio arrived in the asset table (assetIndex) and is attached to every module referencing it. */
+  | { type: 'asset/loaded'; assetIndex: number; frames: number; channels: number }
   /** A kernel threw or produced non-finite output. It was quarantined (output muted, auto-bypassed). */
   | { type: 'module/fault'; moduleId: ModuleId; message: string; revision: number }
   | { type: 'module/event'; moduleId: ModuleId; kind: string; value: number }
@@ -119,7 +121,8 @@ export type EngineReport =
       moduleLevelLanes: number;
       /** Modulated values for subscribed modulated params: [module, param, value] triples. */
       modActivity?: Float64Array;
-      moduleScalars?: Float64Array; // [module, key, value] triples
+      /** Kernel telemetry values (writeTelemetry), as [module index, key, value] triples. */
+      moduleScalars?: Float64Array;
     }
   | { type: 'analysis'; module: number; key: number; data: Float32Array } // transferred
   | { type: 'record/chunk'; recordingId: string; index: number; frames: number; channels: ArrayBuffer[] } // transferred
