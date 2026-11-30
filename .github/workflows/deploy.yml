@@ -23,7 +23,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # Add `cache: npm` once package-lock.json is committed.
 
       # Switch to `npm ci` once package-lock.json is committed.
       - name: Install
