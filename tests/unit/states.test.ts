@@ -560,7 +560,7 @@ function morphRig(doc: PatchDocument) {
       return { ok: true, revision: calls.length };
     },
     updateModulation: () => void calls.push('mod'),
-    setParam: (_m, _p, v) => {
+    setParam: (_m: string, _p: string, v: number) => {
       calls.push('param');
       return v;
     },
