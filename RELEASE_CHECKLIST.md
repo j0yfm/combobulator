@@ -3,7 +3,7 @@
 Work through this before tagging a release or telling people about a deployment. Tick each box in the release's PR or issue. Who can do each step is marked: **CI** (runs automatically), **dev** (a developer's machine), **you** (a person listening and looking).
 
 ## 1. Code and automated checks
-- [ ] **CI** `npm test` passes (359 tests at 1.0.0)
+- [ ] **CI** `npm test` passes (359 tests at 1.0.0; in CI the WAV independent-reader test skips without scipy/ffprobe)
 - [ ] **CI** `npm run check:boundaries` passes
 - [ ] **CI** `npm run build` (strict typecheck + Vite build with `BASE_PATH=/<repo>/`) passes
 - [ ] **CI** `scripts/check-dist.mjs` passes (assets and worklet under the base path)

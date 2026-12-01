@@ -5,7 +5,7 @@ _Last updated: 2026-12-01, Milestone 8 (release QA), version 1.0.0._
 ## Current state
 **1.0.0: feature-complete for the planned milestones.** Twelve modules (Gen, Play, Time, Gain, Band, Pitch, Comb, Viz, Channels, Agitation, Control, Peak), polyadic modulation with per-connection and per-channel instances, a patch library with autosave and history, snapshots, randomisation and morphing, a 1–32 channel bus with output maps, and recording with WAV export. It deploys to GitHub Pages from `main`.
 
-**How sure we are** (details in TESTING.md §17): 359 automated tests in CI; 240 browser checks in headless Chromium; one formal human check (M1A). **Untested:** Firefox, Safari, real tablets, multichannel hardware, and a recorded listening pass of the later modules. The biggest functional gap is Gen's audio-rate FM/AM between components (see "Known limitations").
+**How sure we are** (details in TESTING.md §17): 359 automated tests (in CI, 358 run and the WAV independent-reader test skips because the runner lacks scipy and ffprobe); 240 browser checks in headless Chromium; one formal human check (M1A). **Untested:** Firefox, Safari, real tablets, multichannel hardware, and a recorded listening pass of the later modules. The biggest functional gap is Gen's audio-rate FM/AM between components (see "Known limitations").
 
 ## Implemented in M8 (release QA)
 | Area | What changed | Where |
@@ -124,7 +124,7 @@ _Last updated: 2026-12-01, Milestone 8 (release QA), version 1.0.0._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **359/359** (unit 198, runtime 161) on Node 22, and in CI.
+- `npm test`: **359/359** (unit 198, runtime 161) on Node 22 in the build environment; in CI 358 pass and 1 skips (the WAV independent-reader test needs scipy and ffprobe).
 - **M8 in Chromium (sandbox build):** all nine browser suites from the repository (`npm run test:browser`): 240/240 checks, including the new 23-check M8 suite. Audit at 1920×1080, 1366×768, 1180×820 and 820×1180: no page overflow, no unnamed controls, no missing focus rings, no AA contrast failures. `check-dist` passes on the build.
 - **M7 in Chromium (sandbox build):** 28/28 checks: ● Rec starts audio and recording; pause holds the time; duration excludes the pause; metadata; six export formats/rates validated by our parser, scipy, ffprobe and the browser's decoder; exported audio equals the recording; panel download (24-bit); rename; → Play loads the recording into Play; 8-channel bus recording → 8-channel extensible WAV; Audio files list, import, missing-file warning and relink; delete removes stored audio; 40 s recording via Shift+R with flat memory and no drops; recovery after a reload mid-recording; no console errors. All earlier browser suites pass.
 - **M6 in Chromium (sandbox build):** 31/31 checks: browser limits (maxChannelCount, 32 ok / 33 refused); the real worklet rendered offline at 1, 2, 4, 6, 8, 16, 24, 32 channels with a distinct frequency per channel; Channels panel (presets, outputs auto/explicit, map summary, matrix switch, unrouted warning, labels, activity); Channels module grid; per-channel editor (bars, ramp, drag); per-channel module meters; channel-scoped independent modulation; width changes while running (2 → 16 → 1 → 6 → 32 → 4); 32-channel real-time load; persistence after reload; an M5 stereo patch upgraded and playing; no console errors. All earlier browser suites pass.

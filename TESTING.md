@@ -409,6 +409,6 @@ Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
 The remaining ~64 layouts/s are one per frame, caused by meters moving bars with percentage widths; they're not forced (no read after write). Engine load is the coarse estimate of ARCHITECTURE §20.3; in this sandbox there is no audio hardware and the browser renders in software, so a real machine should do better.
 
 ### M8 results
-- `npm test`: 359/359. `check:boundaries`, `check:dist` pass.
+- `npm test`: 359/359 in the build environment; in CI (run 46731348369) 358 pass and 1 skips (independent WAV readers not installed on the runner). `check:boundaries` and `check:dist` pass, the latter also on the real Vite build in CI.
 - Browser suites (`npm run test:browser`, from the repository): 9/9 suites, **240/240 checks**, run in the build environment against the esbuild build under `/combobulator/`. (Earlier results tables gave M3B as 18 and M4 as 30 checks; the suites as committed report 17 and 24 PASS lines because some lines cover several assertions.)
 - Not run: `npm run test:e2e` with the real `@playwright/test`; Firefox; WebKit; the live site.
