@@ -69,3 +69,15 @@ export function bandPower(x: ArrayLike<number>, lo: number, hi: number, sr: numb
   }
   return s / Math.max(1, c);
 }
+
+/** Frequency of the strongest spectral peak (Blackman–Harris, parabolic interpolation on dB). */
+export function peakFrequency(x: ArrayLike<number>, sr: number, n = 16384): number {
+  const p = powerSpectrum(x, n);
+  let k = 1;
+  for (let i = 2; i < p.length - 1; i++) if (p[i]! > p[k]!) k = i;
+  const a = 10 * Math.log10(p[k - 1]! + 1e-30);
+  const b = 10 * Math.log10(p[k]! + 1e-30);
+  const c = 10 * Math.log10(p[k + 1]! + 1e-30);
+  const d = (0.5 * (a - c)) / (a - 2 * b + c || 1);
+  return ((k + d) * sr) / n;
+}

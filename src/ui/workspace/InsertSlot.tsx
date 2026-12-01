@@ -10,14 +10,16 @@ import { MODULE_DRAG_TYPE } from './ModuleCard.tsx';
 
 const CATEGORIES: Array<{ id: ModuleCategory; label: string; empty: string }> = [
   { id: 'generator', label: 'Generators', empty: '' },
-  { id: 'processor', label: 'Processors', empty: 'Band, Pitch, Time, Comb arrive in later milestones.' },
-  { id: 'modulator', label: 'Modulators', empty: 'Agitation, Control, Peak arrive with the modulation engine (Milestone 3).' },
-  { id: 'analysis', label: 'Analysis', empty: 'Viz arrives in Milestone 4.' },
+  { id: 'processor', label: 'Processors', empty: '' },
+  { id: 'modulator', label: 'Modulators', empty: '' },
+  { id: 'analysis', label: 'Analysis', empty: '' },
 ];
 
 export function InsertSlot({ index }: { index: number }) {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
+  // The library is fixed-positioned next to its + button (the workspace scroller would clip it).
+  const [pos, setPos] = useState<{ left: number; top: number; maxH: number } | null>(null);
   const [dropHover, setDropHover] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -35,7 +37,7 @@ export function InsertSlot({ index }: { index: number }) {
   return (
     <div
       ref={ref}
-      className={`slot${dropHover ? ' drop' : ''}`}
+      className={`slot${dropHover ? " drop" : ""}${open ? " open" : ""}`}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(MODULE_DRAG_TYPE)) {
           e.preventDefault();
@@ -61,18 +63,24 @@ export function InsertSlot({ index }: { index: number }) {
         aria-expanded={open}
         aria-label={`Insert module at position ${index + 1}`}
         title="Insert a module here"
-        onClick={() => setOpen((o) => !o)}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const width = Math.min(560, window.innerWidth - 16);
+          const top = Math.min(r.bottom + 8, window.innerHeight - 240);
+          setPos({ left: Math.max(8, Math.min(window.innerWidth - width - 8, r.left - 8)), top, maxH: window.innerHeight - top - 12 });
+          setOpen((o) => !o);
+        }}
       >
         +
       </button>
       {open && (
-        <div className="library" role="dialog" aria-label="Module library">
+        <div className="library" role="dialog" aria-label="Module library" style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxH } : undefined}>
           {CATEGORIES.map((cat) => {
             const items = modules.filter((m) => m.category === cat.id);
             return (
               <div key={cat.id} className="lib-cat">
                 <h4>{cat.label}</h4>
-                {items.length === 0 && <p className="lib-empty">{cat.empty}</p>}
+                {items.length === 0 && cat.empty && <p className="lib-empty">{cat.empty}</p>}
                 {items.map((m) => (
                   <button
                     key={m.type}

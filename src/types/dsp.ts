@@ -79,6 +79,8 @@ export interface ModuleCommand {
  * decides when to ship it to the UI.
  */
 export interface TelemetrySink {
+  /** True while the UI is showing this module's analysis (compute heavy frames only then). */
+  readonly analysis: boolean;
   scalar(key: number, value: number): void;
   /** Copies `values` into a preallocated slot; values.length must not exceed the slot size declared by the descriptor. */
   frame(key: number, values: Float32Array, length: number): void;

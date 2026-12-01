@@ -56,6 +56,8 @@ export type EngineCommand =
    */
   | { type: 'engine/transport'; running: boolean; fadeMs: number; resetOnStop: boolean }
   | { type: 'telemetry/subscribe'; streams: TelemetrySubscription[] }
+  /** Ask a module for analysis frames (Viz, Band's spectrum) while its view is visible. */
+  | { type: 'analysis/subscribe'; moduleId: string; on: boolean }
   | { type: 'record/start'; recordingId: string; channels: number; chunkFrames: number }
   | { type: 'record/pause'; paused: boolean }
   | { type: 'record/stop' }
@@ -138,7 +140,7 @@ export type EngineReport =
       /** Kernel telemetry values (writeTelemetry), as [module index, key, value] triples. */
       moduleScalars?: Float64Array;
     }
-  | { type: 'analysis'; module: number; key: number; data: Float32Array } // transferred
+  | { type: 'analysis'; module: number; moduleId: string; key: number; data: Float32Array } // transferred
   | { type: 'record/chunk'; recordingId: string; index: number; frames: number; channels: ArrayBuffer[] } // transferred
   | { type: 'record/stopped'; recordingId: string; totalFrames: number }
   | { type: 'morph/progress'; morphId: number; position: number; done: boolean }

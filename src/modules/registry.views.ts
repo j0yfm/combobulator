@@ -8,6 +8,10 @@ import { TimeView } from './processors/time/view.tsx';
 import { AgitationView } from './modulators/agitation/view.tsx';
 import { ControlView } from './modulators/control/view.tsx';
 import { PeakView } from './modulators/peak/view.tsx';
+import { BandView } from './processors/band/view.tsx';
+import { PitchView } from './processors/pitch/view.tsx';
+import { CombView } from './processors/comb/view.tsx';
+import { VizView } from './analysis/viz/view.tsx';
 
 const views: Record<string, ModuleView> = {
   gen: GenView,
@@ -17,6 +21,10 @@ const views: Record<string, ModuleView> = {
   agitation: AgitationView,
   control: ControlView,
   peak: PeakView,
+  band: BandView,
+  pitch: PitchView,
+  comb: CombView,
+  viz: VizView,
 };
 
 export function viewFor(type: string): ModuleView {

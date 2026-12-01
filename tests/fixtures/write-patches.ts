@@ -3,10 +3,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { serializePatch } from '../../src/core/patch/serialize.ts';
 import { allModulationPatches } from './modulationPatches.ts';
 import { allModulatorPatches } from './modulatorPatches.ts';
+import { allM4Patches } from './m4Patches.ts';
 
 const dir = new URL('./patches/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-for (const [name, doc] of [...allModulationPatches(), ...allModulatorPatches()]) {
+for (const [name, doc] of [...allModulationPatches(), ...allModulatorPatches(), ...allM4Patches()]) {
   writeFileSync(new URL(`${name}.field.json`, dir), serializePatch(doc) + '\n');
   console.log(`wrote tests/fixtures/patches/${name}.field.json`);
 }

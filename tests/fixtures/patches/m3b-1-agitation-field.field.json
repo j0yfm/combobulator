@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
   "schemaVersion": 1,
-  "id": "patch_7310797e",
+  "id": "patch_ea42a2ef",
   "name": "M3B example 1: Agitation field (seeded, six independent destinations)",
-  "createdAt": 1796080087929,
-  "modifiedAt": 1796080087931,
-  "appVersion": "0.4.0",
+  "createdAt": 1796083898581,
+  "modifiedAt": 1796083898582,
+  "appVersion": "0.5.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -22,7 +22,7 @@
   "graph": {
     "modules": [
       {
-        "id": "agitation_7bfb4c15",
+        "id": "agitation_073c0f5d",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -44,7 +44,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1877867136
+        "seed": 3256315417
       },
       {
         "id": "gen-1",
@@ -222,8 +222,8 @@
     ],
     "modulation": [
       {
-        "id": "m:agitation_7bfb4c15>gen-1.component[0].freq",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gen-1.component[0].freq",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -243,13 +243,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 106331846,
+        "seed": 304615807,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_7bfb4c15>gen-1.component[1].ratio",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gen-1.component[1].ratio",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -269,13 +269,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2139636350,
+        "seed": 425737997,
         "phase": 0,
         "rateScale": 0.5
       },
       {
-        "id": "m:agitation_7bfb4c15>gen-1.component[2].amp",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gen-1.component[2].amp",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -295,13 +295,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2679158552,
+        "seed": 3819853323,
         "phase": 0.5,
         "rateScale": 2
       },
       {
-        "id": "m:agitation_7bfb4c15>gen-1.spread",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gen-1.spread",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -321,13 +321,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1453307230,
+        "seed": 3146408613,
         "phase": 0,
         "rateScale": 0.25
       },
       {
-        "id": "m:agitation_7bfb4c15>gain-1.balance",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gain-1.balance",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -347,13 +347,13 @@
         "rangeMax": null,
         "smoothingMs": 80,
         "perChannel": false,
-        "seed": 625513808,
+        "seed": 3292373675,
         "phase": 0,
         "rateScale": 1.5
       },
       {
-        "id": "m:agitation_7bfb4c15>gain-1.gain",
-        "sourceId": "agitation_7bfb4c15",
+        "id": "m:agitation_073c0f5d>gain-1.gain",
+        "sourceId": "agitation_073c0f5d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -373,7 +373,7 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2462057487,
+        "seed": 3453818558,
         "phase": 0,
         "rateScale": 1
       }
@@ -381,7 +381,7 @@
   },
   "snapshots": [],
   "random": {
-    "masterSeed": 1261958537,
+    "masterSeed": 1003920426,
     "reproducible": true
   },
   "assets": [],

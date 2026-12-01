@@ -13,6 +13,7 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li><b>Reorder:</b> drag a card by its ⠿ grip onto a + slot, use ◂ ▸, or Alt+←/→ with the card focused.</li>
         <li><b>Faders:</b> drag (Shift = fine), wheel, arrow keys, double-click to reset, Enter to type a value.</li>
         <li><b>Gen:</b> click a component tile to edit it; double-click a tile to switch it on or off.</li>
+        <li><b>Band:</b> drag across its spectrum to move the band (up/down sets its gain). <b>Viz:</b> pick a display tab; Freeze holds it; collapse the card to stop the analysis.</li>
       </ul>
       <h2>Modulation</h2>
       <ul>

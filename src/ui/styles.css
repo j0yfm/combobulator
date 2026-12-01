@@ -97,8 +97,11 @@ select { background: #202024; border: 1px solid var(--line-2); border-radius: 4p
 body.dragging-module .slot { pointer-events: auto; }
 .slot .add { width: 20px; height: 20px; min-height: 20px; padding: 0; border-radius: 50%; color: var(--dim); background: #18181b; line-height: 1; }
 .slot .add:hover { color: var(--accent); border-color: var(--accent); }
+.slot.open { z-index: 30; }
 .slot.drop { background: linear-gradient(90deg, transparent 18px, var(--accent) 18px, var(--accent) 22px, transparent 22px); }
-.library { position: absolute; top: 70px; left: -8px; z-index: 30; width: 300px; background: #1c1c20; border: 1px solid var(--line-2); border-radius: 6px; padding: 8px; box-shadow: 0 10px 30px #000a; display: grid; gap: 8px; }
+.library { position: fixed; z-index: 30; width: min(560px, calc(100vw - 16px)); overflow-y: auto; background: #1c1c20; border: 1px solid var(--line-2); border-radius: 6px; padding: 8px; box-shadow: 0 10px 30px #000a; display: grid; gap: 8px; }
+.lib-cat { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: 6px; }
+.lib-cat h4 { grid-column: 1 / -1; }
 .lib-cat h4 { margin: 0 0 4px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
 .lib-item { display: grid; text-align: left; width: 100%; gap: 2px; margin-bottom: 4px; padding: 6px 8px; background: #232327; }
 .lib-item:hover { border-color: var(--accent); }
@@ -139,7 +142,7 @@ body.dragging-module .slot { pointer-events: auto; }
 .workspace.connecting .port.invalid { opacity: 0.3; }
 
 /* params */
-.params { display: grid; gap: 4px; padding: 6px 8px 4px; }
+.params { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 6px 8px 4px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .fader { position: relative; height: 22px; background: #121214; border: 1px solid #2a2a2f; border-radius: 3px; cursor: ew-resize; overflow: hidden; touch-action: none; user-select: none; }
 .fader:hover { border-color: #45454c; }
@@ -312,3 +315,17 @@ body.dragging-module .slot { pointer-events: auto; }
 .segmented { min-width: 0; }
 .segmented .seg-label { flex-shrink: 0; }
 .segmented button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+
+/* Milestone 4: Band, Pitch, Comb, Viz */
+.spectrum { width: 100%; height: 96px; display: block; background: #0d0d0f; border: 1px solid #222; border-radius: 3px; cursor: crosshair; touch-action: none; }
+.pitch-readout { margin: 0; font-variant-numeric: tabular-nums; color: var(--accent); font-size: 12px; text-align: center; padding: 3px 0; border: 1px solid #222; border-radius: 3px; background: #0d0d0f; }
+.comb-voices { width: 100%; height: 56px; background: #0d0d0f; border: 1px solid #222; border-radius: 3px; }
+.comb-voices .grid { stroke: #222; vector-effect: non-scaling-stroke; }
+.comb-voices line { vector-effect: non-scaling-stroke; }
+.viz-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.viz-tabs button { min-height: 20px; padding: 0 2px; font-size: 10px; overflow: hidden; text-overflow: ellipsis; }
+.viz-tabs button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+.viz-canvas { width: 100%; height: 140px; display: block; background: #0d0d0f; border: 1px solid #222; border-radius: 3px; }
+.viz-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 22px; }
+.viz-foot .dim { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viz-foot button { flex-shrink: 0; }

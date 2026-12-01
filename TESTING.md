@@ -110,6 +110,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 
 | 2026-11-30 | M3B | 110 ✅ | 104 ✅ | 18/18 modulator views + 26/26 modulation + 19/19 M2A + 30/30 workspace ✅ (sandbox Chromium) | New `runtime/modulators` (18): Agitation seed reproducibility (runs, Restart), seed change and free seed, all modes bounded/moving/aperiodic, Variability (interval spread), Randomness (step size), Shape, Range, Amplitude; Control curves, range/polarity/offset, shared smoothing, one macro on six destination kinds in their own units; Peak stages and level, retrigger modes, audio triggers (sensitivity, hysteresis, hold-off, off), module events, Trig in, modulated attack, per-destination probability; example patches. Bugs found: Peak's release was a full-scale rate (now time to zero); the audio trigger couldn't retrigger on hits closer than ~140 ms (now re-arms relative to the burst's peak) and then double-fired on a burst's tail (now needs a new 6 dB rise). |
 
+| 2026-11-30 | M4 | 110 ✅ | 127 ✅ | 30/30 M4 + all earlier suites ✅ (sandbox Chromium) | New `runtime/processors4` (23): FFT inverse/Parseval; STFT exact reconstruction for 5 windows × 3 sizes; Band identity (exact, delayed N; coherent mix), selection, tilt, shift/stretch (frequency and level), freeze/release, gate both modes, modulated band sweep, analysis frames only when subscribed; Pitch granular and spectral transposition (pitch < 0.2%, level < 1.5 dB), SSB shift with image suppression, ratio × fine, modulated transpose, click-free mode switches, jitter, extreme ratios; Comb peaks (positive/negative), feedforward notches, T60, relationships, 20 s stability, fast delay/decay modulation, distribution and spread; Viz bit-exact pass-through, meter/spectrum/scope accuracy, channel modes and correlation, subscription and freeze, frame cost; all four: modulatable parameters, serialisation, duplicate, bypass; the example patch. Bugs found: STFT latency was N (not N − hop); granular pitch drifted 1.5% from grain handover phase jumps (fixed with correlation alignment); per-bin remapping lost 3.5 dB on upward shifts (fixed with phase locking); SSB sign; library clipped / under cards; card grid widened by content. |
+
 ## 8. What the M1A tests cover
 
 | Requested area | Where |
@@ -225,3 +227,26 @@ Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
 1. **Agitation.** Import `m3b-1-agitation-field`, Start. The scope shows the source (white) and six coloured trails that move differently. Change Mode, Randomness and Shape and watch the scope. Press Restart twice: the same movement replays (Seed 23). Set Seed to 0 and Restart: different every time. Set Range to positive: all trails stay above the centre line.
 2. **Control.** Import `m3b-2-macro`. Drag the big Macro fader slowly: pitch rises, the delay shortens and darkens, the Agitation speeds up and Play's speed steps (load a file into Play to hear it). Try Mapping S-curve vs exponential and watch the curve; switch Polarity to bipolar (the centre becomes neutral) and add Offset.
 3. **Peak.** Import `m3b-3-peak-triggers`. "Pulse" fires on its clock and makes Gen burst; "Peak (audio)" flashes with each burst; its meter shows the input against the yellow threshold line, so raise Sensitivity or Hold-off and hear it react. Load a short file into Play: "Peak (events)" flashes on each loop wrap. "Peak (Trig in)" fires when its Agitation rises. Try Retrigger restart / legato / ignore while pressing Trigger quickly.
+
+## 13. Milestone 4: coverage and test procedure
+
+| Requested test | Where (`runtime/processors4`, browser `e2e-m4`) |
+|---|---|
+| Spectral processing | Band selection, tilt, gate, freeze, shift, stretch (frequencies and levels) |
+| FFT reconstruction | FFT round trip and Parseval; STFT exact for every window and size; Band identity exact |
+| Spectral parameter modulation | Control sweeps Band's Freq: the tone falls out of the band; browser: Agitation → stripe phase |
+| Pitch processing / modulation | granular, spectral, shift accuracy; Control → transpose; mode switches click-free |
+| Comb stability / modulation | 20 s extreme settings; 10 s of fast Agitation on Freq and Decay |
+| Analysis accuracy, channel analysis | Viz peak, RMS, spectrum peak and level, trigger; all/sum/side/single channel; correlation ±1 |
+| Visualisation performance | frame cost < 3 ms (Node), frame size < 8 kB, draw ≈ 0.15 ms (browser), no frames while hidden or frozen |
+| Bypass, serialisation | all four: bypass passes the dry signal; params and config round-trip; duplicate runs |
+
+**Example patch:** `tests/fixtures/patches/m4-spectral-lab.field.json` (Gen saw + noise → Band with drifting stripes → Pitch spectral +7 st at 50% → stretched Comb → Viz spectrogram; a slow Agitation moves Band's frequency, Comb's frequency and Pitch's fine tuning).
+
+### Manual test procedure (M4)
+1. Import `m4-spectral-lab`, Start. Watch the Viz spectrogram; the Band stripes drift; the comb rings in a bell-like stretched series.
+2. **Band:** drag across its display (left/right moves the band, up/down its gain); turn Out band down to −60; try Shift, Stretch, Blur, then Freeze while it plays and lower Gen's gain: the frozen spectrum sustains. Open Shaping: Gate −20 (thinning), Gate keeps quiet (residue), Diffuse. Change the FFT size and window.
+3. **Pitch:** switch granular / spectral / shift on a sustained sound; Transpose ±12; Shift ±300 Hz in shift mode (bell-like, inharmonic); Grain and Jitter in granular.
+4. **Comb:** Relation harmonic → odd → stretched; Decay 200 ms → 10 s; Polarity negative (hollow); Structure 0 (notches) → 1 (resonance); Distribute and Spread on headphones.
+5. **Viz:** all five tabs; Channel sum / side / 1 / 2; Timebase and Trigger on the scope; Freeze; collapse the card (analysis stops) and expand it.
+6. **Modulation:** drag an Agitation ◎ onto Band › Stripe phase, Pitch › Transpose, Comb › Freq; bypass, duplicate, remove and undo any of the four while playing.

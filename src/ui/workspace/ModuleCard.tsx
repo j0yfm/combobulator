@@ -43,6 +43,8 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
     subscribeAssets: assets.subscribe,
     assetVersion: assets.getVersion,
     randomize: () => void ws.actions.randomize(id),
+    subscribeAnalysis: () => engine.subscribeAnalysis(id),
+    analysis: (key) => engine.getAnalysis(id, key),
   };
   const selected = ws.selectedModule === id;
   const isModulator = desc.category === 'modulator';

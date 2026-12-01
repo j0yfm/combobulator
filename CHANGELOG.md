@@ -4,6 +4,19 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.6.0 — 2026-11-30 — Milestone 4: Band, Pitch, Comb, Viz
+#### Added
+- **Band** (spectral processor): STFT 256–4096 with five windows and exact reconstruction; band selection (Freq, Width, In/Out gain, Softness), tilt, spectral gate (keep loud or quiet), blur, freeze, Hz shift and stretch (phase-locked), moving stripe mask (Stripes, Depth, Phase, Drift), phase diffusion, dry/wet (latency-aligned), output gain; live input/output spectrum with the applied gain curve; drag the display to move the band.
+- **Pitch:** granular (correlation-aligned grains, jitter), spectral (phase-locked phase vocoder, 512–4096) and shift (single-sideband frequency shifter) modes; Transpose, Fine, Ratio, Shift Hz, Grain, Jitter, Mix, Gain; 30 ms mode crossfades; readout of the combined ratio.
+- **Comb:** up to 8 resonant comb voices with seven frequency relationships, Decay (T60), Damping, Polarity, feedforward/feedback Structure, channel Spread and voice Distribute, Voice tilt, Drive, Mix, Gain; voice display.
+- **Viz:** pass-through analysis: oscilloscope (timebase, trigger), waveform history, spectrum, spectrogram, meters (peak, RMS, clip latch, correlation); channel modes (all, sum, side, single); Freeze; analysis only while visible.
+- Shared FFT/STFT and phase-vocoder code; analysis-frame subscriptions in the engine.
+- Example patch `m4-spectral-lab`; 23 new tests (236 total); a 30-check browser script.
+
+#### Fixed
+- The module library was clipped by the workspace scroller once enough module types existed (it's now a fixed, scrolling panel by its + button), and could open underneath neighbouring cards.
+- Long text could widen a card's parameter column and push controls under the next card.
+
 ### 0.5.0 — 2026-11-30 — Milestone 3B: modulation sources
 #### Added
 - **Agitation:** Randomness (step size from correlated to independent), Range (bipolar / positive / negative), Shape now acts on the output, **Seed** (reproducible per-destination trajectories; 0 = free) with a **Restart** button; mode names as in the brief (smooth wander, random walk, interpolated random, noise, slow drift, intermittent, rapid agitation, variable rate); a scope showing the source's movement and each destination's own trail.

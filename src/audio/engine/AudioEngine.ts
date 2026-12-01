@@ -667,6 +667,35 @@ export class AudioEngine {
     return this.#sourceStats.get(moduleId);
   }
 
+  /**
+   * Show a module's analysis frames (Viz, Band spectrum). Reference-counted;
+   * returns the unsubscribe function. Survives engine restarts.
+   */
+  subscribeAnalysis(moduleId: string): () => void {
+    const n = (this.#analysisRefs.get(moduleId) ?? 0) + 1;
+    this.#analysisRefs.set(moduleId, n);
+    if (n === 1) this.#send({ type: 'analysis/subscribe', moduleId, on: true });
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const left = (this.#analysisRefs.get(moduleId) ?? 1) - 1;
+      if (left <= 0) {
+        this.#analysisRefs.delete(moduleId);
+        this.#analysis.delete(moduleId);
+        this.#send({ type: 'analysis/subscribe', moduleId, on: false });
+      } else this.#analysisRefs.set(moduleId, left);
+    };
+  }
+
+  /** Latest analysis frame of a module (seq increments with every new frame). */
+  getAnalysis(moduleId: string, key: number): { data: Float32Array; seq: number } | undefined {
+    return this.#analysis.get(moduleId)?.get(key);
+  }
+
+  #analysisRefs = new Map<string, number>();
+  #analysis = new Map<string, Map<number, { data: Float32Array; seq: number }>>();
+
   #modValues = new Map<string, number>();
   #modConnValues = new Map<string, number>();
   #modConnRaw = new Map<string, number>();
@@ -740,6 +769,8 @@ export class AudioEngine {
     switch (r.type) {
       case 'ready':
         this.#update({ highResTimer: r.highResTimer });
+        // A new engine instance: renew analysis subscriptions.
+        for (const id of this.#analysisRefs.keys()) this.#send({ type: 'analysis/subscribe', moduleId: id, on: true });
         this.#readyResolve?.();
         this.#readyResolve = null;
         return;
@@ -749,6 +780,14 @@ export class AudioEngine {
       case 'transport/stopped':
         this.#stoppedResolve?.();
         return;
+      case 'analysis': {
+        if (!this.#analysisRefs.has(r.moduleId)) return;
+        let m = this.#analysis.get(r.moduleId);
+        if (!m) this.#analysis.set(r.moduleId, (m = new Map()));
+        const prev = m.get(r.key);
+        m.set(r.key, { data: r.data, seq: (prev?.seq ?? 0) + 1 });
+        return;
+      }
       case 'telemetry': {
         this.#storeModuleLevels(r);
         for (const l of this.#telemetryListeners) l(r);

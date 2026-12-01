@@ -22,6 +22,10 @@ export interface ModuleServices {
   subscribeAssets(listener: () => void): () => void;
   assetVersion(): number;
   randomize(): void;
+  /** Receive this module's analysis frames while mounted (returns the unsubscribe). */
+  subscribeAnalysis(): () => void;
+  /** Latest analysis frame for `key` (seq increments per frame). */
+  analysis(key: number): { data: Float32Array; seq: number } | undefined;
 }
 
 /** Props every module view receives. Views never touch the engine; they call these callbacks. */

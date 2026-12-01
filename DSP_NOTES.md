@@ -116,7 +116,15 @@ All blocks are allocation-free after construction and are unit-tested in Node.
 
 ---
 
-## 4. Band [Ref §4]
+## 4. Band [Ref §4] ✅ M4
+
+**As implemented** (`src/modules/processors/band/`, `src/audio/dsp/fft.ts`, `src/audio/dsp/pv.ts`).
+- **STFT:** radix-2 complex FFT; size 256–4096 (config, default 2048); hop N/4; window hann / hamming / blackman / blackman-harris / triangle. WOLA with the same window for analysis and synthesis and a per-sample normaliser 1/Σw²(n + k·hop), which reconstructs **exactly for any window** (tested to 1e-6). **Latency = N** samples (43 ms at 2048/48 kHz); the dry path is delayed by N so Mix is coherent (tested: mix 50% of the identity path equals the delayed input).
+- **Per frame, per channel:** analysis (magnitude, phase, true frequency from the phase advance) → **gate** (bins below — or, in "quiet" mode, above — a threshold relative to the frame's loudest bin are removed) → **blur** (M = α·M_prev + (1 − α)·M, α = blur^0.35) or **freeze** (magnitudes, true frequencies and phases held; phases keep turning) → **shift/stretch** with **identity phase locking** (each spectral peak moves its whole region to k·stretch + shift; levels kept, tested within 1.5 dB) → **gain curve** (`shape.ts`: band at Freq/Width with In/Out gains and a raised-cosine edge set by Softness; tilt dB/oct around 1 kHz; a periodic mask of Stripes per octave with Depth, Phase and automatic Drift) → **diffuse** (random phase offsets) → synthesis. With nothing moving, original phases are kept, so the identity path is exact.
+- Parameters are read once per frame (every hop: ~94 Hz at 2048), all modulatable. The view draws the input and output spectra (128 log bins, sent only while visible) and the gain curve computed with the same `shape.ts`.
+- *Differences from the plan below:* one shaping band (plus tilt and stripes) instead of up to 8 bands; no bin redistribution (permutation); an FFT-size change resets the STFT (a short gap) instead of running old and new in parallel; latency N rather than N − hop (an output hop is only complete after its last overlapping frame).
+
+### Original plan
 
 **STFT:** FFT size S ∈ {256, 512, 1024, 2048, 4096, 8192}, hop S/4 (75% overlap). The analysis window is user-selectable (Hann default; Blackman–Harris and others available). The synthesis window is matched so the summed squared window is constant, with a normalisation factor precomputed per window and hop. Weighted overlap-add (WOLA) reconstruction gives a perfect-reconstruction identity path (tested).
 
@@ -138,7 +146,19 @@ All blocks are allocation-free after construction and are unit-tested in Node.
 
 ---
 
-## 5. Pitch [Ref §5]
+## 5. Pitch [Ref §5] ✅ M4
+
+**As implemented** (`src/modules/processors/pitch/`). Pitch ratio r = Ratio × 2^((Transpose + Fine/100)/12).
+| Mode | Algorithm | Latency | Measured |
+|---|---|---|---|
+| granular | two Hann-weighted (sin², cos²) read heads on a delay line, half a grain apart; phasor rate (1 − r)/grain. **WSOLA-style alignment:** when a head restarts (its weight is zero) its start delay is chosen by normalised cross-correlation with the other head over a 15 ms search, so the handover is phase-continuous; Jitter > 0 uses random offsets instead. Hermite reads | ≈ 2 + 15 ms + the grain position | pitch exact at −12…+12 st (< 0.2%), level within 1.5 dB |
+| spectral | STFT (hop N/4, Hann) phase vocoder with identity phase locking (`pv.ts`): peaks and their regions moved to k·r + Shift; frequency scaling with duration kept | N (512–4096, default 2048) | pitch exact, level within 1.5 dB |
+| shift | single-sideband frequency shifter: Niemitalo's Hilbert allpass pair (coefficients squared; 90° ± 0.7° from 30 Hz to 15 kHz at 48 kHz) and a quadrature oscillator, y = I·cos θ + Q·sin θ | < 1 ms | exact shift; mirror image suppressed > 30 dB |
+Mode changes crossfade over 30 ms (both modes run during the fade; dry paths aligned to each mode's latency).
+
+**Limitations:** granular: transients are doubled at large downward ratios, low-frequency material (below ~67 Hz, longer than the search window) aligns less well, and Jitter deliberately roughens. Spectral: transient smearing grows with FFT size; no formant preservation; latency is the FFT size. Shift: inharmonic by design; accuracy degrades below ~30 Hz. Ratio/Transpose/Fine act on granular and spectral; Shift Hz on spectral and shift. Parameters update once per quantum (2.7 ms).
+
+### Original plan
 
 Three modes, each with real processing and honest limits:
 
@@ -193,7 +213,16 @@ Input gain (dB), output gain (dB, −∞ to +24), per-lane gain (channel-variant
 
 ---
 
-## 8. Comb [Ref §8]
+## 8. Comb [Ref §8] ✅ M4
+
+**As implemented** (`src/modules/processors/comb/`). Per channel up to 8 voices, f_v = Freq × relation(v) (unison detuned by Spread, harmonic, odd, octaves, fifths, ratio × Interval^v, stretched (v+1)^Stretch) × channel detune (±Spread cents across channels). Delay d = sr/f (≥ 2 samples), read with 4-point Hermite interpolation **per sample from the audio-rate Freq buffer**, so frequency modulation is smooth.
+- feedback comb: y = x + p·g·LP(y[n − d]); g = 10^(−3d/(T60·sr)) capped at 0.9995 (so |g·LP| < 1 always); LP = one-pole at Damping; p = ±1 (Polarity: negative resonates at odd multiples of f/2); the loop write passes a soft limit (linear below 1, bounded at ±2).
+- feedforward comb: y = x + p·x[n − d] (notches); **Structure** blends ½·ff and the resonator; resonators are normalised by √(1 − g²) (constant broadband level).
+- Voices weighted by Voice tilt (dB per voice), normalised by 1/√Σgain², and placed across channels with the equal-power law (Distribute); DC blocker on the wet path; Drive at the input.
+- Measured: peaks at k·f (positive) and (k − ½)·f (negative) > 15 dB above the gaps; feedforward notches > 17 dB; T60 within 25%; 20 s at 30 s decay, +24 dB drive, 8 stretched voices and noise input: peak < 8, finite.
+- *Differences from the plan:* no allpass dispersion stage; Decay sets one T60 for all voices (damping additionally shortens high partials).
+
+### Original plan
 
 **Structure:** per lane, K comb lines (default 4, up to 8). Each line has a frequency (log Hz, 10 Hz to 10 kHz → delay = fs/f) on its own fractional delay line with Hermite interpolation. Lines are organised by a **frequency-relationship** control: base frequency × (harmonic series | custom ratio | spread inharmonic), with a "stretch" exponent (partial k at f·k^stretch) for metallic inharmonicity.
 
@@ -203,7 +232,16 @@ Input gain (dB), output gain (dB, −∞ to +24), per-lane gain (channel-variant
 
 ---
 
-## 9. Viz [Ref §9]
+## 9. Viz [Ref §9] ✅ M4
+
+**As implemented** (`src/modules/analysis/viz/`). Pass-through (bit-exact). `process()` only copies audio and writes each channel into a ring (≈ 1 s + 4096 samples). The analysis runs in `writeTelemetry` at ≤ 30 Hz, **only while the view is mounted** (analysis subscription) and only for the selected **channel mode** (all channels, sum, side = (1 − 2)/2, or one channel):
+- meters: peak, RMS, min, max over the samples since the last frame; correlation of channels 1 and 2;
+- scope: window = Timebase (2–500 ms), optional rising-zero-crossing trigger (searched one window back), resampled to 512 points;
+- spectrum: 4096-point Hann FFT, 256 log-spaced bins (peak within each bin, dB re a full-scale sine), smoothed between frames.
+One Float32Array per frame (≈ 6 kB for 2 channels) is transferred. The view draws Scope, Waveform (peak envelope history kept on the main thread, ~10 s), Spectrum, Spectrogram (an ImageData scrolled one column per frame, on the main thread) and Meters (peak, RMS, clip latch, correlation) on the shared animation frame, with no React re-render per frame. **Freeze** (a modulatable parameter) stops new frames; the display holds.
+- Measured: a frame costs < 3 ms on the audio thread in Node (budget 33 ms); drawing ~0.15 ms per frame in Chromium; accuracy: peak and RMS of a sine within 0.01, spectrum peak within 0.05 octave and 1.5 dB.
+
+### Original plan
 
 Viz is a pass-through module (audio in → audio out unchanged) with analysis taps.
 - **Waveform / oscilloscope:** decimated min/max pairs over a configurable window (10 ms to 2 s), with an optional rising-edge trigger for a stable scope.

@@ -14,12 +14,20 @@ import { GenKernel } from './generators/gen/kernel.ts';
 import { GainKernel } from './processors/gain/kernel.ts';
 import { PlayKernel } from './generators/play/kernel.ts';
 import { TimeKernel } from './processors/time/kernel.ts';
+import { BandKernel } from './processors/band/kernel.ts';
+import { PitchKernel } from './processors/pitch/kernel.ts';
+import { CombKernel } from './processors/comb/kernel.ts';
+import { VizKernel } from './analysis/viz/kernel.ts';
 
 const factories: Record<string, () => DspKernel> = {
   gen: () => new GenKernel(),
   gain: () => new GainKernel(),
   play: () => new PlayKernel(),
   time: () => new TimeKernel(),
+  band: () => new BandKernel(),
+  pitch: () => new PitchKernel(),
+  comb: () => new CombKernel(),
+  viz: () => new VizKernel(),
   'test-signal': () => new TestSignalKernel(),
 };
 

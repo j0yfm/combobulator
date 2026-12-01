@@ -1,9 +1,17 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-11-30, Milestone 3B (modulation sources)._
+_Last updated: 2026-11-30, Milestone 4 (Band, Pitch, Comb, Viz)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M4
+| Module | What exists |
+|---|---|
+| **Band** | STFT (256–4096, 5 windows, exact reconstruction, latency N, aligned dry); band select, tilt, gate, blur, freeze, shift, stretch, stripes with drift, diffuse, mix, gain; spectrum + gain-curve display |
+| **Pitch** | granular (WSOLA-aligned), spectral (phase-locked PV), shift (SSB); transpose, fine, ratio, shift Hz, grain, jitter, mix, gain; mode crossfade |
+| **Comb** | 8 voices, 7 relationships, decay (T60), damping, polarity, structure (ff/fb), spread, distribute, voice tilt, drive, mix, gain; voice display |
+| **Viz** | scope, waveform, spectrum, spectrogram, meters + correlation; channel modes; freeze; subscription-based analysis |
 
 ## Implemented in M3B
 | Module | What exists |
@@ -49,7 +57,8 @@ _Last updated: 2026-11-30, Milestone 3B (modulation sources)._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **214/214** (unit 110, runtime 104) on Node 22.
+- `npm test`: **237/237** (unit 110, runtime 127) on Node 22.
+- **M4 in Chromium (sandbox build):** 30/30 checks (insert all four from the library, audio through the chain, Band frames and drag, Pitch readout and mode controls, Comb voices, all five Viz displays, frame rate, Freeze, draw cost ~0.15 ms, no frames while collapsed, modulation of Band/Pitch/Comb, bypass, duplicate, remove, undo, restore after reload, CPU, no faults or console errors), plus all earlier browser suites.
 - **M3B in Chromium (sandbox build):** 18/18 modulator-view checks with the three example patches (Agitation scope stream, six distinct trajectories, seed note, Restart; macro fader drives output and every destination; Peak contour/scope, audio-triggered Peak follows the bursting Gen, Trig-in Peak fires, event-source list, Trigger button counted; no faults or console errors), plus all earlier browser checks.
 - **M3 in Chromium (sandbox build):** 26/26 modulation checks (drag-to-connect with a live line, band and badge, live effective values, assign mode to five destinations without moving the clicked controls, lines on hover, five distinct live instance values, editor edits applied live without recompiling, undo, modulator-of-modulator, cycle and self-modulation refused with messages, Peak trigger, Show all, restore after reload, no faults or console errors), plus the M1B (30) and M2A (19) checks.
 - **M2A in Chromium (sandbox build under `/combobulator/`):** 19/19 checks: WAV and AIFF loading with metadata, playback, playhead, pause, scrub while paused, resume, file replacement, Time insertion and chaining, 120% feedback bounded, Gain meter, randomise + undo, bypass, no faults, file restored from IndexedDB after reload, no console errors. Plus the 30 M1B workspace checks.
@@ -71,7 +80,10 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | Play | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ (eligible; not individually tested) | ◐ | ✓ |
 | Gain | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ |
 | Time | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ (eligible; not individually tested) | ◐ | ✓ |
-| Band, Pitch, Comb, Viz | ✗ | | | | | | | | | |
+| Band | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Pitch | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Comb | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Viz | ✓ | (analysis) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Agitation | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Control | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Peak | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -81,6 +93,11 @@ Legend: ✗ not started · ◐ partial · ✓ done
 **Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
+- **Latency between parallel paths isn't compensated by the engine.** Band (FFT size) and Pitch spectral mode (FFT size) delay their output; in series that's harmless, but two branches with different latencies mixed together will be offset. Each module aligns its own dry path.
+- **Band:** parameters update once per hop (~94 Hz at 2048); an FFT-size change briefly gaps the sound; one shaping band (plus tilt and stripes) rather than a multi-band shaper; no bin redistribution; Freeze captures whatever the current frame is (switch it on while sound is playing).
+- **Pitch:** see DSP_NOTES §5: granular doubles transients at large downward ratios and aligns sub-67 Hz material less well; spectral smears transients and has FFT-size latency, no formant preservation; shift mode is inharmonic by design and degrades below ~30 Hz.
+- **Comb:** no dispersion allpass; voices above 0.45 × sample rate are silent; very low frequencies with many voices at high decay are loud by nature (the output stays bounded).
+- **Viz:** 30 frames per second; scope window ≤ 500 ms; spectrum resolution ≈ 11.7 Hz at 48 kHz (the lowest log bins repeat FFT bins); up to 8 channels shown; spectrogram and waveform history are kept only while the view is open.
 - **Modulation, not yet built** (ARCHITECTURE §7.8): per-channel instances (M6); true audio-rate sources (all sources are control-rate, 375 Hz at 48 kHz, interpolated per sample at audio-rate destinations, so very fast modulation, above about 100 Hz, is smoothed); exact resume of trajectories after a reload (they restart from their seeds, so the patch is reproducible but not continued); combine policies other than sum; (Peak's triggers are complete as of M3B.)
 - **Per-connection Phase** shifts a trajectory's timing for periodic or interval-based behaviour (Peak's clock, Agitation's glide and pulse-rate); for the continuous random modes it has no audible effect because each instance already has its own random stream.
 - **Smoothing on a connection** smooths changes of the source; a new connection still arrives with the 20 ms fade.
@@ -108,7 +125,8 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | M1B | Graph, module framework, workspace | done |
 | M2A | Gen, Play, Gain, Time | done |
 | M3 | Polyadic modulation engine | done |
-| **M3B** | Modulation sources (Agitation, Control, Peak) | **done, awaiting review** |
+| M3B | Modulation sources (Agitation, Control, Peak) | done |
+| **M4** | Band, Pitch, Comb, Viz | **done, awaiting review** |
 | next | (per the prompt sequence) | — |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |

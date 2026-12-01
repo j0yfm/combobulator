@@ -223,6 +223,8 @@ export class EngineRuntime {
 
   /** The modulation subsystem (ARCHITECTURE §7). */
   #mod: ModulationRuntime;
+  /** Modules whose analysis frames the UI is showing. */
+  #analysisSubs = new Set<string>();
 
   constructor(opts: RuntimeOptions) {
     this.sampleRate = opts.sampleRate;
@@ -409,6 +411,10 @@ export class EngineRuntime {
       }
       case 'mod/update':
         this.#mod.update(msg.connection);
+        return;
+      case 'analysis/subscribe':
+        if (msg.on) this.#analysisSubs.add(msg.moduleId);
+        else this.#analysisSubs.delete(msg.moduleId);
         return;
       case 'morph/start':
       case 'morph/position':
@@ -935,11 +941,17 @@ export class EngineRuntime {
     const scalars: number[] = [];
     this.#planModules.forEach((m, i) => {
       if (!m?.kernel.writeTelemetry || m.faulted) return;
+      const id = m.id;
       const sink: TelemetrySink = {
+        analysis: this.#analysisSubs.has(id),
         scalar: (key, value) => {
           scalars.push(i, key, value);
         },
-        frame: () => {},
+        frame: (key, values, length) => {
+          if (!this.#analysisSubs.has(id)) return;
+          const data = values.slice(0, length);
+          this.#post({ type: 'analysis', module: i, moduleId: id as never, key, data }, [data.buffer]);
+        },
       };
       this.#guard(m, () => m.kernel.writeTelemetry!(sink));
     });
