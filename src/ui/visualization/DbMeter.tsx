@@ -3,6 +3,7 @@
  * numeric readout of the loudest lane. Values above 0 dBFS show red (the
  * engine's safety stage still limits the final output).
  */
+import { cssSize } from '../size.ts';
 import { useRef } from 'react';
 import { useFrame } from '../raf.ts';
 import { LANE_COLORS } from './ModuleMeter.tsx';
@@ -23,8 +24,8 @@ export function DbMeter({ levels, label }: { levels: () => Float32Array | undefi
     const lv = levels();
     const lanes = Math.max(1, lv?.length ?? 1);
     const dpr = window.devicePixelRatio || 1;
-    const W = c.clientWidth || 200;
-    const H = c.clientHeight || 14;
+    const W = cssSize(c).w || 200;
+    const H = cssSize(c).h || 14;
     if (c.width !== Math.round(W * dpr)) {
       c.width = Math.round(W * dpr);
       c.height = Math.round(H * dpr);

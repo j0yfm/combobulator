@@ -29,6 +29,12 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
   const chainRef = useRef<HTMLDivElement | null>(null);
   // The wire layer needs the element itself (a ref isn't attached yet when child layout effects run).
   const [chainEl, setChainEl] = useState<HTMLDivElement | null>(null);
+  // Stable callback ref: an inline one is detached and re-attached on every render,
+  // which briefly set the container to null and re-ran both wire layers (M8).
+  const chainCallbackRef = useCallback((el: HTMLDivElement | null) => {
+    chainRef.current = el;
+    setChainEl(el);
+  }, []);
   const [connecting, setConnecting] = useState<ConnectState | null>(null);
   const [selectedWire, setSelectedWire] = useState<AudioConnectionId | null>(null);
   const [selectedModule, setSelectedModule] = useState<ModuleId | null>(null);
@@ -196,10 +202,7 @@ export function Workspace({ doc, registry, actions }: { doc: PatchDocument; regi
         )}
         <div
           className="chain"
-          ref={(el) => {
-            chainRef.current = el;
-            if (el !== chainEl) setChainEl(el);
-          }}
+          ref={chainCallbackRef}
         >
           <EngineNode kind="input" />
           <InsertSlot index={0} />

@@ -48,6 +48,13 @@ export function ParamField(props: ParamFieldProps) {
         e.stopPropagation();
         if (ui.validity(moduleId, spec.id).ok) ui.assignTo(moduleId, spec.id);
       }}
+      onKeyDownCapture={(e) => {
+        // Keyboard equivalent of the click in assign mode (M8): Enter or Space on a focused control.
+        if (!ui.assigning || !eligible || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (ui.validity(moduleId, spec.id).ok) ui.assignTo(moduleId, spec.id);
+      }}
       onClickCapture={(e) => {
         if (ui.assigning && eligible) {
           e.preventDefault();

@@ -4,6 +4,24 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-01 — Milestone 8: release QA
+#### Added
+- **Space** starts and stops audio (when no control has focus); **?** opens help. In **+ Assign** mode, Enter or Space on a focused control assigns it, so modulation can be assigned without a mouse. Help lists fader, port and Tab keys and shows the version.
+- The transport reads **Resume audio** when the browser has paused the audio, with an explanation on hover.
+- `scripts/check-dist.mjs` (`npm run check:dist`), run in CI after the build: every asset and the audio worklet load from the GitHub Pages base path.
+- Browser suites in the repository (`tests/browser/`, `npm run test:browser`, 240 checks) and an audit script for layout, accessibility and performance.
+- RELEASE_CHECKLIST.md; TESTING.md §17 QA matrix (automated, browser, human, untested for every module and feature); recommended future development in PROJECT_STATUS.md.
+- Inline favicon, `theme-color`, `color-scheme` and a `<noscript>` message.
+
+#### Changed
+- Editing a parameter re-renders far less: 2 React commits per change instead of 7 (a callback ref was re-attached on every render and re-ran both wire layers); wire layers skip updates when nothing moved.
+- Meters and scopes no longer force a layout every frame to read their size (about 220 → 64 layouts a second with a dozen modules).
+- Inactive Gen component tiles meet AA contrast; 9 px badges, tiles and channel chips are now 10 px.
+- README rewritten for 1.0; DEVELOPMENT.md covers deployment to other hosts, the base path and the missing lockfile.
+
+#### Fixed
+- Start after the browser closed the audio context now builds a new one instead of failing.
+
 ### 0.9.0 — 2026-12-01 — Milestone 7: recording and WAV export
 #### Added
 - **Recording:** ● Rec in the top bar (Shift+R) starts recording at once, starting the audio if needed; pause, resume, stop; live time, per-channel peaks and warnings. Record the output as heard, the whole bus (every channel, before the output map) or any single module. Recording keeps running while you edit modules, modulation and the graph.

@@ -1,4 +1,5 @@
 /** Small stereo/multichannel output meter for the top bar, with clip latch. */
+import { cssSize } from '../size.ts';
 import { useEffect, useRef } from 'react';
 import { engine } from '../../app/engine.ts';
 import type { TelemetryReport } from '../../audio/engine/AudioEngine.ts';
@@ -18,8 +19,8 @@ export function MiniOutputMeter() {
     const g = cv?.getContext('2d');
     if (!cv || !g) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth || 80;
-    const H = cv.clientHeight || 18;
+    const W = cssSize(cv).w || 80;
+    const H = cssSize(cv).h || 18;
     if (cv.width !== Math.round(W * dpr)) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);

@@ -37,6 +37,16 @@ function measure(container: HTMLElement): Geom {
   return { pts, w: container.scrollWidth, h: container.scrollHeight, floor };
 }
 
+/** Geometry is re-measured on every patch change; skip the re-render when nothing moved (M8). */
+function sameGeom(a: Geom, b: Geom): boolean {
+  if (a.w !== b.w || a.h !== b.h || a.floor !== b.floor || a.pts.size !== b.pts.size) return false;
+  for (const [k, p] of a.pts) {
+    const q = b.pts.get(k);
+    if (!q || q.x !== p.x || q.y !== p.y) return false;
+  }
+  return true;
+}
+
 /** Forward wires between neighbours go straight across the gap; anything spanning a card is routed beneath the row. */
 const SPAN_DIRECT = 120;
 
@@ -71,7 +81,10 @@ export function WireLayer({ container }: { container: HTMLDivElement | null }) {
     let raf = 0;
     const update = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setGeom(measure(el)));
+      raf = requestAnimationFrame(() => {
+        const next = measure(el);
+        setGeom((g) => (sameGeom(g, next) ? g : next));
+      });
     };
     update();
     const ro = new ResizeObserver(update);
@@ -89,7 +102,7 @@ export function WireLayer({ container }: { container: HTMLDivElement | null }) {
   const c = ws.connecting;
   useLayoutEffect(() => {
     if (!c || c.mode !== 'drag' || !container) {
-      setPointer(null);
+      setPointer((p) => (p === null ? p : null));
       return;
     }
     const base = container.getBoundingClientRect();

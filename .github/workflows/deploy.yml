@@ -41,6 +41,11 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
         run: npm run build
 
+      - name: Check the build for the Pages subpath
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+        run: node scripts/check-dist.mjs dist
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

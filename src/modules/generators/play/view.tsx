@@ -7,6 +7,7 @@
  * loop region; Shift+click = set the start position; double-click = seek;
  * wheel = zoom around the pointer.
  */
+import { cssSize } from '../../../ui/size.ts';
 import { useRef, useState, useSyncExternalStore } from 'react';
 import type { ModuleViewProps } from '../../../ui/workspace/moduleView.ts';
 import { ParamField } from '../../../ui/controls/ParamField.tsx';
@@ -55,8 +56,8 @@ export function PlayView({ module, layout, setParam, endGesture, services }: Mod
     const g = c?.getContext('2d');
     if (!c || !g) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = c.clientWidth || 300;
-    const H = c.clientHeight || 70;
+    const W = cssSize(c).w || 300;
+    const H = cssSize(c).h || 70;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
       c.width = Math.round(W * dpr);
       c.height = Math.round(H * dpr);

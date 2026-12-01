@@ -421,3 +421,20 @@ This isn't one of the instrument's modules. It exists to verify the engine and i
   - Each placement keeps unit power per copy (tested for every layout, K ∈ {1,2,3,8,16}, M ∈ {1,…,32}).
   - Halfway between two channels both sit 3 dB down and the power sum is kept (measured within 1%).
   - A fast modulated rotation across 8 channels gives max step < 0.1 (no clicks).
+
+## 18. DSP limitations at 1.0.0 (summary)
+Each module's section above has the detail; this is the list to check before relying on a behaviour.
+
+| Area | Limitation |
+|---|---|
+| Gen | No audio-rate FM/AM/PM between components or from a sidechain (planned, Ref §2.8–2.9); no solo. Triangle anti-aliasing is 2-point PolyBLAMP (modest). |
+| Play | No time-stretching (speed changes pitch and duration together). Reverse is a crossfaded switch, not a rate through zero. Linear rather than 6-point interpolation. Files with more channels than the bus wrap. |
+| Time | Up to 8 taps at ratios of one base time; 64 MB memory budget can shorten the maximum time on wide buses; one-pole filters in the loop; per-channel time scales a shared clock. |
+| Band | One shaping band plus tilt and stripes; parameters update once per FFT hop; FFT-size latency; an FFT-size change briefly gaps the sound. |
+| Pitch | Granular doubles transients at large downward ratios; spectral smears transients and has FFT-size latency; no formant preservation; shift mode degrades below ~30 Hz. |
+| Comb | No dispersion allpass; voices above 0.45 × sample rate are silent. |
+| Modulation | All sources are control-rate (375 Hz at 48 kHz), interpolated per sample: modulation above ~100 Hz is smoothed. Per-channel modulation is smoothed over 8 ms. Trajectories restart from their seeds after a reload (reproducible, not continued). Only "sum" combining. |
+| Graph | No latency compensation between parallel branches with different FFT latencies. Feedback loops are refused in the UI. |
+| Multichannel | Bus ≤ 32 channels (Chromium's limit per node/context). Real-time output beyond the device's channel count folds by the output map. |
+| Output | Limiter and DC blocker on the master; the CPU meter is a coarse estimate. |
+| Recording/export | Recordings are made at the context's sample rate; other rates are produced by resampling at export. WAV ≤ 4 GiB (no RF64). |

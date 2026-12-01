@@ -311,6 +311,8 @@ export class AudioEngine {
 
   /** Initialise if needed, resume the context and fade the transport in. */
   async start(): Promise<void> {
+    // A context the browser closed cannot be resumed: rebuild it (M8).
+    if (this.#ctx?.state === 'closed' || this.#status.state === 'closed') await this.shutdown();
     await this.init();
     const ctx = this.#ctx!;
     this.#send({ type: 'engine/transport', running: true, fadeMs: 30, resetOnStop: false });

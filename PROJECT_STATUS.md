@@ -1,9 +1,22 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-12-01, Milestone 7 (recording and WAV export)._
+_Last updated: 2026-12-01, Milestone 8 (release QA), version 1.0.0._
 
 ## Current state
-**A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+**1.0.0: feature-complete for the planned milestones.** Twelve modules (Gen, Play, Time, Gain, Band, Pitch, Comb, Viz, Channels, Agitation, Control, Peak), polyadic modulation with per-connection and per-channel instances, a patch library with autosave and history, snapshots, randomisation and morphing, a 1–32 channel bus with output maps, and recording with WAV export. It deploys to GitHub Pages from `main`.
+
+**How sure we are** (details in TESTING.md §17): 359 automated tests in CI; 240 browser checks in headless Chromium; one formal human check (M1A). **Untested:** Firefox, Safari, real tablets, multichannel hardware, and a recorded listening pass of the later modules. The biggest functional gap is Gen's audio-rate FM/AM between components (see "Known limitations").
+
+## Implemented in M8 (release QA)
+| Area | What changed | Where |
+|---|---|---|
+| Performance | stable callback ref for the workspace chain (an inline one re-ran both wire layers on every edit: 7 → 2 React commits per fader move); wire layers skip re-renders when nothing moved; canvases read their size from a shared `ResizeObserver` cache instead of forcing a layout every frame (220 → 64 layouts/s with 12 modules) | `Workspace.tsx`, `WireLayer.tsx`, `ModWireLayer.tsx`, `src/ui/size.ts` |
+| Reliability | Start rebuilds an audio context the browser closed; the transport says **Resume audio** when the browser paused it | `AudioEngine.ts`, `TopBar.tsx` |
+| Workspace | **Space** starts/stops audio (ignored while a control or text field has focus); **?** opens help; help lists fader, port and Tab keys and shows the version; in assign mode, Enter or Space on a focused control connects it (assign was mouse-only) | `App.tsx`, `HelpPanel.tsx` |
+| Accessibility | inactive Gen component tiles raised from 3.4:1 to AA contrast; 9 px badges, tiles and channel chips raised to 10 px; audit: every visible control has an accessible name and every Tab stop a focus ring | `styles.css`, `tests/browser/audit.mjs` |
+| Deployment | `scripts/check-dist.mjs` (assets and worklet under the base path) runs in CI after the build; inline favicon (no `/favicon.ico` 404 under a subpath); `theme-color`, `color-scheme`, `<noscript>` | `.github/workflows/deploy.yml`, `index.html` |
+| Tests | browser suites moved into the repository with a runner (`npm run test:browser`); new M8 suite and audit | `tests/browser/` |
+| Docs | README rewritten; DEVELOPMENT deployment, other hosts and lockfile; RELEASE_CHECKLIST; TESTING §17 QA matrix; this file | |
 
 ## Implemented in M7
 | Area | What exists | Where |
@@ -111,7 +124,8 @@ _Last updated: 2026-12-01, Milestone 7 (recording and WAV export)._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **359/359** (unit 198, runtime 161) on Node 22.
+- `npm test`: **359/359** (unit 198, runtime 161) on Node 22, and in CI.
+- **M8 in Chromium (sandbox build):** all nine browser suites from the repository (`npm run test:browser`): 240/240 checks, including the new 23-check M8 suite. Audit at 1920×1080, 1366×768, 1180×820 and 820×1180: no page overflow, no unnamed controls, no missing focus rings, no AA contrast failures. `check-dist` passes on the build.
 - **M7 in Chromium (sandbox build):** 28/28 checks: ● Rec starts audio and recording; pause holds the time; duration excludes the pause; metadata; six export formats/rates validated by our parser, scipy, ffprobe and the browser's decoder; exported audio equals the recording; panel download (24-bit); rename; → Play loads the recording into Play; 8-channel bus recording → 8-channel extensible WAV; Audio files list, import, missing-file warning and relink; delete removes stored audio; 40 s recording via Shift+R with flat memory and no drops; recovery after a reload mid-recording; no console errors. All earlier browser suites pass.
 - **M6 in Chromium (sandbox build):** 31/31 checks: browser limits (maxChannelCount, 32 ok / 33 refused); the real worklet rendered offline at 1, 2, 4, 6, 8, 16, 24, 32 channels with a distinct frequency per channel; Channels panel (presets, outputs auto/explicit, map summary, matrix switch, unrouted warning, labels, activity); Channels module grid; per-channel editor (bars, ramp, drag); per-channel module meters; channel-scoped independent modulation; width changes while running (2 → 16 → 1 → 6 → 32 → 4); 32-channel real-time load; persistence after reload; an M5 stereo patch upgraded and playing; no console errors. All earlier browser suites pass.
 - **M5 in Chromium (sandbox build):** 42/42 checks (library start, autosave debounce and content, Ctrl+S revision, browser: description/tags, new, rename, open, duplicate, search, delete with confirm and Undo, history; module snapshot recall, locks hold under randomise, selected-parameter randomise; seeded patch randomise reproducible; patch snapshots, morph slider (linear mix, geometric decay), timed morph and progress, one undo step, ping-pong, Esc stops; structural morph with one graph change and no burst; everything survives a reload; audio bundle export and import into a fresh browser profile (file restored, Play shows it); JSON without audio reports the missing file; schema-1 file upgraded; no faults, no console errors), plus all earlier browser suites.
@@ -124,9 +138,14 @@ _Last updated: 2026-12-01, Milestone 7 (recording and WAV export)._
 - **Chromium under `/atelier-field/`:** 30/30 workspace checks plus the 4 repository Playwright specs (`tests/e2e/*.spec.ts`), run through a stand-in for `@playwright/test`.
 - Milestone 1A was confirmed on your machine (dev server, tests, build, listening).
 
-## Not verified (environment)
-- `npm run build`, `npm run dev`, `npm run test:e2e` and the real type check of the React files: run these on your machine first.
-- Listening for clicks during graph edits (numerically checked: every edit in the integration tests stays below a 0.02 sample-to-sample step).
+## Not verified
+- **The live site after this release** (the build environment can't open it): use RELEASE_CHECKLIST §2.
+- **Firefox and Safari:** not run at all (only Chromium is available in the build environment).
+- **Real tablets and touch:** layouts checked at tablet sizes with touch emulation only.
+- **Multichannel hardware:** more than 2 outputs in real time (offline rendering to 32 discrete channels is verified).
+- **Listening:** click-free edits are checked numerically (every edit in the integration tests stays below a 0.02 sample-to-sample step); no recorded listening pass since M1A. RELEASE_CHECKLIST §3 lists what to listen for.
+- **A real browser interruption** (device change, phone call, OS audio policy) leading to Resume audio: simulated with `suspend()` only.
+- `npm run dev` beyond M1A, `npm run test:e2e` with the real `@playwright/test`, and the browser suites under `vite preview`; screen readers.
 
 ## Module acceptance checklist (Ref §22)
 Legend: ✗ not started · ◐ partial · ✓ done
@@ -180,7 +199,7 @@ Legend: ✗ not started · ◐ partial · ✓ done
 - **Pitch:** see DSP_NOTES §5: granular doubles transients at large downward ratios and aligns sub-67 Hz material less well; spectral smears transients and has FFT-size latency, no formant preservation; shift mode is inharmonic by design and degrades below ~30 Hz.
 - **Comb:** no dispersion allpass; voices above 0.45 × sample rate are silent; very low frequencies with many voices at high decay are loud by nature (the output stays bounded).
 - **Viz:** 30 frames per second; scope window ≤ 500 ms; spectrum resolution ≈ 11.7 Hz at 48 kHz (the lowest log bins repeat FFT bins); up to 8 channels shown; spectrogram and waveform history are kept only while the view is open.
-- **Modulation, not yet built** (ARCHITECTURE §7.8): per-channel instances (M6); true audio-rate sources (all sources are control-rate, 375 Hz at 48 kHz, interpolated per sample at audio-rate destinations, so very fast modulation, above about 100 Hz, is smoothed); exact resume of trajectories after a reload (they restart from their seeds, so the patch is reproducible but not continued); combine policies other than sum; (Peak's triggers are complete as of M3B.)
+- **Modulation, not built** (ARCHITECTURE §7.8): true audio-rate sources (all sources are control-rate, 375 Hz at 48 kHz, interpolated per sample at audio-rate destinations, so very fast modulation, above about 100 Hz, is smoothed); exact resume of trajectories after a reload (they restart from their seeds, so the patch is reproducible but not continued); combine policies other than sum; (Peak's triggers are complete as of M3B.)
 - **Per-connection Phase** shifts a trajectory's timing for periodic or interval-based behaviour (Peak's clock, Agitation's glide and pulse-rate); for the continuous random modes it has no audible effect because each instance already has its own random stream.
 - **Smoothing on a connection** smooths changes of the source; a new connection still arrives with the 20 ms fade.
 - **Esc panics** even while assigning modulation; use the Done button to leave assign mode.
@@ -192,6 +211,10 @@ Legend: ✗ not started · ◐ partial · ✓ done
 - **Time:** the memory budget (64 MB) can shorten the maximum time on very wide buses (32 channels × 30 s doesn't fit; the delay is clamped). Tape mode bends pitch by design; use jump for pitch-free time changes. Taps with ratio > 1 can read up to 2× the base time.
 - **Triangle anti-aliasing is modest:** 2-point PolyBLAMP gains about 3 dB below 5 kHz and is neutral near 8 kHz. A triangle's own aliasing is already 26–53 dB down; a 4-point BLAMP is noted as a refinement (DSP_NOTES §2).
 - **Wires on narrow screens:** hidden below 640 px wide, where the connections list is the routing view.
+- **Small targets on desktop:** ports are 15 px (22 px on touch screens), and text-link buttons and badges are 13–16 px tall, below the 24 px WCAG 2.2 target size; they have spacing around them. Drag-to-connect has a keyboard alternative (Enter on a port, then on another); drag-to-modulate has one (+ Assign, then Enter on faders).
+- **Space** starts/stops audio only when no control has focus (on a button or fader, Space operates that control). Starting audio while PANIC is engaged stays silent until you press **release**.
+- **Not tested outside Chromium**; see "Not verified".
+- **Dependencies aren't locked** (no `package-lock.json` yet), so CI builds with the newest versions the `^` ranges allow (DEVELOPMENT.md, "Reproducible installs").
 - **Esc always panics,** including while a menu or the library is open (safety first). Click outside to close menus.
 - **No feedback-connection UI** yet: loops are refused with an explanation. The engine supports flagged feedback edges for later.
 - **CPU meter is coarse** (no `performance.now()` in Chromium's worklet scope).
@@ -207,9 +230,18 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | M4 | Band, Pitch, Comb, Viz | done |
 | M5 | Patch management, snapshots, randomisation, morphing | done |
 | M6 | Configurable discrete multichannel | done |
-| **M7** | Recording and WAV export, audio files | **done, awaiting review** |
-| next | (per the prompt sequence) | — |
-| M3 | Modulation engine (Agitation, Control, Peak) | — |
-| M4 | Band, Pitch, Comb, Viz | — |
-| M7 | Recording | — |
-| M8 | Polish and deployment | — |
+| M7 | Recording and WAV export, audio files | done |
+| **M8** | Release QA, performance, accessibility, docs, deployment (1.0.0) | **done, awaiting review** |
+
+## Recommended future development
+In rough order of value for effort:
+1. **A real-machine pass of RELEASE_CHECKLIST** (listening, live site, a DAW opening an export), then Firefox and Safari. Fix what they find before adding features.
+2. **Commit `package-lock.json`** and switch CI to `npm ci`; add `npm run test:browser` to CI against `vite preview` (Playwright's Chromium installs in Actions).
+3. **Gen audio-rate FM/AM/PM** between components and from a sidechain (Ref §2.8–2.9): the largest gap against the original module plan.
+4. **Multichannel hardware check** with a 4–8 output interface; Safari's output channel reporting.
+5. **Feedback connections in the UI** (the engine already supports flagged feedback edges).
+6. **Latency compensation** between parallel paths with different FFT latencies (Band, Pitch spectral).
+7. **Audio-rate modulation sources** (all sources are control-rate at 375 Hz today).
+8. **Larger desktop hit targets** (ports, link buttons) and a screen-reader pass.
+9. **RF64** export for files over 4 GiB; a purge UI for deleted patches' history.
+10. **A way to run the precise CPU meter** (no `performance.now()` in Chromium's worklet scope).

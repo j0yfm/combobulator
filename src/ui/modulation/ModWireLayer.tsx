@@ -20,6 +20,20 @@ function centerOf(el: Element, base: DOMRect, side: 'center' | 'left'): Pt {
   return { x: (side === 'left' ? r.left + 6 : r.left + r.width / 2) - base.left, y: r.top + r.height / 2 - base.top };
 }
 
+type Pt2 = { x: number; y: number };
+const samePt = (a: Pt2, b: Pt2) => a.x === b.x && a.y === b.y;
+function sameLines(
+  a: { lines: Array<{ c: ModConnection; a: Pt2; b: Pt2 }>; live: { a: Pt2; b: Pt2; color: string } | null; w: number; h: number },
+  b: typeof a,
+): boolean {
+  if (a.w !== b.w || a.h !== b.h || a.lines.length !== b.lines.length) return false;
+  if (!a.live !== !b.live || (a.live && b.live && (!samePt(a.live.a, b.live.a) || !samePt(a.live.b, b.live.b) || a.live.color !== b.live.color))) return false;
+  return a.lines.every((l, i) => {
+    const m = b.lines[i]!;
+    return l.c === m.c && samePt(l.a, m.a) && samePt(l.b, m.b);
+  });
+}
+
 export function ModWireLayer({ ui, container }: { ui: ModUi; container: HTMLDivElement | null }) {
   const ws = useWorkspace();
   const [geom, setGeom] = useState<{ lines: Array<{ c: ModConnection; a: Pt; b: Pt }>; live: { a: Pt; b: Pt; color: string } | null; w: number; h: number }>({ lines: [], live: null, w: 0, h: 0 });
@@ -50,7 +64,9 @@ export function ModWireLayer({ ui, container }: { ui: ModUi; container: HTMLDivE
         const src = container.querySelector(`[data-mod-source="${CSS.escape(ui.dragging.sourceId)}"]`);
         if (src) live = { a: centerOf(src, base, 'center'), b: { x: ui.dragging.x - base.left, y: ui.dragging.y - base.top }, color: ui.colorOf(ui.dragging.sourceId) };
       }
-      setGeom({ lines, live, w: container.scrollWidth, h: container.scrollHeight });
+      const next = { lines, live, w: container.scrollWidth, h: container.scrollHeight };
+      // Re-measured on every patch change; keep the old state when nothing moved (M8).
+      setGeom((g) => (sameLines(g, next) ? g : next));
     };
     measure();
     const ro = new ResizeObserver(measure);

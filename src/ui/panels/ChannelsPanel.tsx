@@ -4,6 +4,7 @@
  * live output activity. Every map shows where each channel goes, and flags any
  * channel that would reach nothing.
  */
+import { cssSize } from '../size.ts';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { AudioEngine } from '../../audio/engine/AudioEngine.ts';
 import type { Actions } from '../../app/actions.ts';
@@ -111,8 +112,8 @@ function OutputActivity({ engine, count, labels }: { engine: AudioEngine; count:
     const cv = ref.current;
     const g = cv?.getContext('2d');
     if (!cv || !g) return;
-    const W = cv.clientWidth || 300;
-    const H = cv.clientHeight || 40;
+    const W = cssSize(cv).w || 300;
+    const H = cssSize(cv).h || 40;
     const dpr = window.devicePixelRatio || 1;
     if (cv.width !== Math.round(W * dpr)) {
       cv.width = Math.round(W * dpr);

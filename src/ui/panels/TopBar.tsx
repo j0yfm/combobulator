@@ -56,9 +56,10 @@ export function TopBar({
           className={`transport${running ? ' on' : ''}`}
           disabled={busy}
           data-testid="transport"
+          title={s.state === 'suspended' ? 'The browser paused audio (another app, a device change or power saving). Click to resume.' : running ? 'Fade out and stop (Space)' : 'Start the audio engine (Space)'}
           onClick={() => (running ? engine.stop() : engine.start()).catch((e: Error) => notify(e.message, 'error'))}
         >
-          {running ? '■ Stop' : '▶ Start audio'}
+          {running ? '■ Stop' : s.state === 'suspended' ? '▶ Resume audio' : '▶ Start audio'}
         </button>
         <span className={`state state-${s.state}`} data-testid="engine-state" title={s.lastError ?? undefined}>
           {s.state}

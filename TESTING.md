@@ -95,7 +95,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 
 - Engine with one Test Signal, 2 lanes, in headless Chromium at 44.1 kHz: reported load about 1–3% (coarse `Date.now()` timer; see ARCHITECTURE §20.3).
 - `performance.now()` is not exposed in Chromium's AudioWorkletGlobalScope in the tested build, so precise per-quantum timing needs another method (planned for the performance pass).
-- The worklet bundle is 28 KB minified, with 16 source files inlined.
+- The worklet bundle is 28 KB minified, with 16 source files inlined (M1A). At 1.0.0 it is 134 KB with 52 inputs.
+- M8 measurements (React commits, forced layouts, message rates, engine load): §17.
 
 ## 7. Results log
 
@@ -117,6 +118,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 | 2026-12-01 | M6 | 170 ✅ | 156 ✅ | 31/31 M6 + all earlier suites ✅ (sandbox Chromium) | New `runtime/multichannel` (24): bus widths 1, 2, 4, 6, 8, 16, 32 with every channel discrete and addressable; expansion (duplicate, ring placement of a stereo pair); equal-power distribution; modulated rotation without clicks; folding 8 → 2 inside the graph (per-channel levels within 0.5 dB); output map fold and matrix; output count switch; per-channel gain (Gen), processing (Pitch shift, Comb tuning), live offset changes; channel-scoped modulation; independent per-channel instances (decorrelated, reproducible); scope on non-per-channel parameters; width transitions while playing; serialisation, migration, set-aside data; restoration renders identically; example patch. New `unit/multichannel` (6): placement power for every layout and width, map descriptions and unrouted detection, labels and colours, patterns, commands, snapshots/morph of offsets, engine sync. `unit/engine` +2: outputs follow the bus or the patch without rebuilding, stereo device cap. Browser: Chromium limits measured; the real worklet rendered at 1–32 channels offline. Bugs found: patch channel maps were never sent to the engine; per-channel modulation flags were written into an array that was being replaced (fixed: index after allocating). |
 
 | 2026-12-01 | M7 | 198 ✅ | 161 ✅ | 28/28 M7 + all earlier suites ✅ (sandbox Chromium) | New `unit/recording` (28): WAV 16/24/32f × 1, 2, 6, 16 channels (header, layout, round trip); independent readers (Python `wave`, scipy, ffprobe); clipping, NaN, dither (deterministic, ~0.41 LSB), 4 GiB limit; resampling (exact length, ≈ −110 dB, chunk-size independent, no aliasing); streamed export equals one-shot; rate conversion, channel selection, padding; chunk storage, delete, recovery; recorder start (auto-starts audio), stop, duration, peaks, exact stored audio, buffers returned; pause; sources and labels; quota failure keeps what was stored; rename/notes/tags/delete; re-import as float WAV once; 1 h simulated recording and 1 h export with flat memory. New `runtime/recording` (5): recorded output bit-identical to what was heard through parameter and structural edits; bus and module sources; pause and stop; pool exhaustion counts dropped frames; recording doesn't change the sound. Bugs found: an older recordings-list refresh could finish after a newer one and show a stale list (fixed: latest wins); the live recording's row showed stale numbers (now 'recording…'). |
+
+| 2026-12-01 | M8 | 198 ✅ | 161 ✅ | 240/240 checks in 9 browser suites ✅ (sandbox Chromium) | Release QA. Suites moved into the repository (`tests/browser/`, `npm run test:browser`) and run from there. New `m8-release` (23): Space and ? keys (and not while a control or text field has focus), assign mode by keyboard, suspend → Resume audio, closed context rebuilt, ≤ 3 commits per parameter change, wire layers don't re-render on unchanged layout, tile contrast, no failed requests under the subpath, no console errors. Audit (`audit.mjs`): accessible names, focus rings, contrast, sizes, overflow at four viewports, performance. Bugs found: an inline callback ref re-ran both wire layers on every edit (7 React commits per fader move, now 2); every canvas forced a layout per frame by reading its size (220 → 64 layouts/s); a context closed by the browser couldn't be restarted; assign mode had no keyboard path. |
 
 ## 8. What the M1A tests cover
 
@@ -325,3 +328,87 @@ Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
 5. **Audio files:** import a file, rename one, download an original. Import a patch whose file isn't on this machine (or delete the file): it's listed as missing with what uses it. **relink…** to another file.
 6. Start a recording and close the tab after ~10 s. Reopen: the recording is marked *recovered* and exports normally.
 7. Record for a long time (an hour, if you can) and check the storage estimate in the panel; report any dropped frames.
+
+## 17. Milestone 8: release QA
+
+### How to read the matrix
+| Mark | Meaning |
+|---|---|
+| **U** | automated, in `npm test` (Node; unit and runtime tests of the real DSP and logic). Runs in CI on every push. |
+| **B** | automated in a real browser: `tests/browser/` (headless Chromium driving the built app). Run in the build environment for every milestone; not in CI. |
+| **H** | checked by a person on a real machine. |
+| — | not tested. |
+
+"H" is rare on purpose: the only formal human check so far is Milestone 1A (dev server, tests, build and listening on your machine). The app has been used by hand since then, but no feature below has a recorded manual pass; that is what [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) §3–5 is for. **Nothing has been tested in Firefox, Safari, on a real tablet or on a multichannel interface.**
+
+### Modules
+| Module | Audio/DSP correctness | Parameters & modulation | UI & interaction | Save/restore | Per-channel | Listening |
+|---|---|---|---|---|---|---|
+| Gen | U (aliasing, ratios, detune, spread, randomise) | U, B | B | U, B | U (gain) | H (M1A) |
+| Play | U (playback, loop, reverse, speed, AIFF/WAV) | U | B (load, transport, scrub, file replace) | U, B (file restored from storage) | — (not per-channel by design) | — |
+| Time | U (taps, feedback bounded at 120%, modes) | U | B | U, B | U | — |
+| Gain | U (level, pan, width, trims) | U, B | B (meter) | U, B | U (trims) | H (M1A) |
+| Band | U (STFT reconstruction, selection, tilt, shift, freeze, gate) | U, B | B (frames, drag) | U, B | U | — |
+| Pitch | U (granular/spectral accuracy < 0.2%, SSB shift) | U, B | B | U, B | U | — |
+| Comb | U (peaks, notches, T60, stability) | U, B | B | U, B | U, B (per-channel editor) | — |
+| Viz | U (bit-exact pass-through, meters, spectrum, scope) | U | B (all displays, frame rate, freeze, cost) | U, B | — (multichannel display not checked separately) | n/a |
+| Channels | U (placement power, fold, expand, rotate) | U | B (grid) | U, B | U | — |
+| Agitation | U (all modes bounded, seeds, variability) | U, B | B (scope, Restart) | U, B | U, B | — |
+| Control | U (curves, range, polarity, smoothing) | U, B | B (macro) | U, B | — | — |
+| Peak | U (stages, retrigger, audio/event/Trig-in triggers) | U, B | B (Trigger, audio-triggered) | U, B | — | — |
+
+### Features
+| Feature | Automated | Browser | Human | Notes |
+|---|---|---|---|---|
+| Engine start/stop, init failure, re-init | U | B | H (M1A) | |
+| Panic and release | U | B | H (M1A) | |
+| Browser suspension → Resume audio | U (state handling) | B (simulated with `suspend()`) | — | a real interruption (device change, phone call) is untested |
+| Closed context → rebuilt by Start | — | B | — | new in M8 |
+| Output limiter, DC block, feedback safety | U | — | — | no listening test at extremes |
+| Click-free graph edits | U (numerical: step < 0.02) | — | — | needs ears (RELEASE_CHECKLIST §3) |
+| Insert, remove, duplicate, reorder, bypass, collapse, rename | U | B | — | |
+| Wires: drag, click-to-connect, delete, auto-route | U | B | — | |
+| Undo/redo, coalesced gestures | U | B | — | |
+| Polyadic modulation, editor, cycles refused | U | B | — | |
+| Per-channel modulation instances | U | B | — | |
+| Patch library, autosave, history, rescue on close | U | B | — | |
+| JSON/ZIP export and import (with audio) | U | B (fresh profile) | — | |
+| Snapshots (module, patch) | U | B | — | |
+| Randomise (seeds, locks, strategies) | U | B | — | |
+| Morph (slider, timed, ping-pong, wander, structural) | U | B | — | |
+| Bus 1–32, maps, labels | U | B (offline discrete render 1–32) | — | > 2 hardware outputs untested |
+| Recording (output, bus, module), pause, recovery | U | B | — | hour-long recording simulated in Node, 40 s real-time in browser |
+| WAV export 16/24/32f, 44.1–96 kHz, multichannel | U (parser, Python `wave`, scipy, ffprobe) | B | — | not yet opened in a DAW by a person |
+| Audio files: import, relink, rename, delete, unused | U | B | — | |
+| Keyboard shortcuts (Space, Esc, ?, undo, save, Shift+R, card keys), keyboard assign | — | B | — | |
+| GitHub Pages subpath (assets, worklet) | CI (`check-dist`) | B (served under `/combobulator/`) | — | live site not checked from the build environment (no browser access to it) |
+| Layout: desktop, laptop, tablet viewports | — | B (screenshots, overflow at 1920, 1366, 1180, 820 px) | — | emulated only |
+| Accessibility: names, focus ring, contrast, Tab order | — | B (audit) | — | no screen-reader test |
+
+### M8 audit (headless Chromium, `tests/browser/audit.mjs`)
+| Check | Before | After |
+|---|---|---|
+| Controls without an accessible name (400 visible controls) | 0 | 0 |
+| Tab stops without a visible focus ring (first 70 stops) | 0 | 0 |
+| Text below WCAG AA contrast | 18 elements (inactive Gen component tiles, 3.4:1) | 0 |
+| 9 px text | 27 elements | 3 (modulation-count superscripts) |
+| Horizontal page overflow at 1920 / 1366 / 1180 / 820 px | none | none |
+| Top bar height (rows) at 1920 / 1366 / 820 px | 41 / 73 / 105 px (1 / 2 / 3 rows) | unchanged (wraps by design) |
+| Controls under 24 × 20 px at desktop | 161 (ports 15 px, link buttons 13–14 px tall, badges) | unchanged: ports grow to 22 px on touch screens; see PROJECT_STATUS known limitations |
+
+### M8 performance (headless Chromium, software rendering; relative numbers matter more than absolute)
+| Scenario | React commits/s | Forced layouts/s | Main-thread busy | Engine load | Messages/s from the engine |
+|---|---|---|---|---|---|
+| Idle, audio off | 0 | 0 | 2.5% | — | 0 |
+| Default patch playing | 3.6 | 2.6 | 3.4% | 2.4% | 29 telemetry |
+| 12 modules, 4 modulations, 2 channels (before → after) | 4.2 | 220 → 64 | 34.5% → 29% | 14% | 86 analysis, 29 telemetry |
+| Same at 16 channels | 4.2 | 64 | 40% | 57% | 87, 29 |
+| One parameter change (fader drag), commits per move (before → after) | 7.25 → 2.2 | | | | |
+| Insert a module → applied in the worklet | | | | | 16–22 ms |
+
+The remaining ~64 layouts/s are one per frame, caused by meters moving bars with percentage widths; they're not forced (no read after write). Engine load is the coarse estimate of ARCHITECTURE §20.3; in this sandbox there is no audio hardware and the browser renders in software, so a real machine should do better.
+
+### M8 results
+- `npm test`: 359/359. `check:boundaries`, `check:dist` pass.
+- Browser suites (`npm run test:browser`, from the repository): 9/9 suites, **240/240 checks**, run in the build environment against the esbuild build under `/combobulator/`. (Earlier results tables gave M3B as 18 and M4 as 30 checks; the suites as committed report 17 and 24 PASS lines because some lines cover several assertions.)
+- Not run: `npm run test:e2e` with the real `@playwright/test`; Firefox; WebKit; the live site.

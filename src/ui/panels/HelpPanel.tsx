@@ -1,3 +1,5 @@
+import { APP_VERSION } from '../../core/patch/document.ts';
+
 export function HelpPanel({ onClose }: { onClose: () => void }) {
   return (
     <aside className="help" role="dialog" aria-label="Help and shortcuts">
@@ -50,10 +52,12 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
       </ul>
       <h2>Keys</h2>
       <ul>
+        <li><b>Space</b> start / stop audio (when no control has focus) · <b>?</b> this help</li>
         <li><b>Esc</b> panic (instant silence; also stops a morph) · <b>Ctrl+S</b> save · <b>Shift+R</b> record / stop · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>
         <li>With a card focused: <b>Delete</b> remove · <b>Ctrl+D</b> duplicate · <b>B</b> bypass · <b>Alt+←/→</b> move</li>
+        <li>On a fader: <b>←/→</b> step (Shift = fine) · <b>Enter</b> type a value · double-click resets. <b>Tab</b> moves between controls; a port takes <b>Enter</b> to start or finish a connection. In <b>+ Assign</b> mode, <b>Enter</b> on a control assigns it.</li>
       </ul>
-      <p className="dim">Patches are saved in this browser automatically. To move one to another machine, export it with its audio from Patches.</p>
+      <p className="dim">COMBOBULATOR {APP_VERSION}. Patches are saved in this browser automatically. To move one to another machine, export it with its audio from Patches.</p>
     </aside>
   );
 }

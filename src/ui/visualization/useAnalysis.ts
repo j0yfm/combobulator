@@ -4,6 +4,7 @@
  * frame whenever a new frame arrived, or when `deps` change. No React state:
  * drawing never re-renders components.
  */
+import { cssSize } from '../size.ts';
 import { useEffect, useRef } from 'react';
 import type { ModuleServices } from '../workspace/moduleView.ts';
 import { useFrame } from '../raf.ts';
@@ -37,8 +38,8 @@ export function fitCanvas(c: HTMLCanvasElement): { g: CanvasRenderingContext2D; 
   const g = c.getContext('2d');
   if (!g) return null;
   const dpr = window.devicePixelRatio || 1;
-  const W = c.clientWidth || 220;
-  const H = c.clientHeight || 100;
+  const W = cssSize(c).w || 220;
+  const H = cssSize(c).h || 100;
   if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
     c.width = Math.round(W * dpr);
     c.height = Math.round(H * dpr);

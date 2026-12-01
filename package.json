@@ -1,7 +1,7 @@
 {
   "name": "combobulator",
   "private": true,
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Browser-based modular experimental audio laboratory (static site, AudioWorklet engine).",
   "type": "module",
   "engines": {
@@ -14,7 +14,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"tests/unit/**/*.test.ts\" \"tests/runtime/**/*.test.ts\"",
     "test:e2e": "playwright test",
+    "test:browser": "node tests/browser/run-all.mjs",
     "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:dist": "node scripts/check-dist.mjs dist",
     "fixtures": "node tests/fixtures/write-patches.ts"
   },
   "dependencies": {

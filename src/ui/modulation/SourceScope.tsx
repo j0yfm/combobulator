@@ -5,6 +5,7 @@
  * way. Values come from engine telemetry; drawing runs on the shared
  * animation frame and never touches the audio thread.
  */
+import { cssSize } from '../size.ts';
 import { useRef } from 'react';
 import type { ModConnection } from '../../types/modulation.ts';
 import { engine } from '../../app/engine.ts';
@@ -22,8 +23,8 @@ export function SourceScope({ moduleId, conns, polarity, label, height = 64 }: {
     const g = c?.getContext('2d');
     if (!c || !g) return;
     const dpr = window.devicePixelRatio || 1;
-    const W = c.clientWidth || 220;
-    const H = c.clientHeight || height;
+    const W = cssSize(c).w || 220;
+    const H = cssSize(c).h || height;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
       c.width = Math.round(W * dpr);
       c.height = Math.round(H * dpr);

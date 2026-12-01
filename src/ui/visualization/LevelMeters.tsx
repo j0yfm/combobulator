@@ -3,6 +3,7 @@
  * through React state; a requestAnimationFrame loop draws the latest values.
  * Peak bar with a hold, RMS bar, and a clip latch per lane (click to clear).
  */
+import { cssSize } from '../size.ts';
 import { useEffect, useRef } from 'react';
 import type { AudioEngine, TelemetryReport } from '../../audio/engine/AudioEngine.ts';
 
@@ -30,8 +31,8 @@ export function LevelMeters({ engine, source, label }: { engine: AudioEngine; so
       if (!g) return;
       // Draw at device resolution for the displayed size.
       const dpr = window.devicePixelRatio || 1;
-      const cssW = canvas.clientWidth || 320;
-      const cssH = canvas.clientHeight || canvas.height;
+      const cssW = cssSize(canvas).w || 320;
+      const cssH = cssSize(canvas).h || canvas.height;
       if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
         canvas.width = Math.round(cssW * dpr);
         canvas.height = Math.round(cssH * dpr);

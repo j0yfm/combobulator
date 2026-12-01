@@ -780,3 +780,33 @@ Recordings are always kept as 32-bit float at the context rate, so any export fo
   - export settings (16/24-bit PCM or 32-bit float, recorded rate or 44.1, 48, 88.2 or 96 kHz, 16-bit dither)
   - every recording with download, save as…, listen (16-bit preview of the first two channels), → Play, rename, notes and tags, and delete with confirmation
 - **Audio panel, Files tab:** import files, find and remove unused files (scans every saved patch), missing files with what uses them and relink, and every stored file with its uses, → Play, rename, download the original and delete.
+
+## 29. Milestone 8: performance and reliability notes
+
+### 29.1 Where the main-thread time goes
+The audio runs on the audio thread and doesn't depend on the UI. The main thread's work while playing is:
+- **telemetry** (~30 messages/s: levels, CPU, modulation values) and **analysis** (~29/s per open Viz or scope), each drawn on canvases in a `requestAnimationFrame` loop that touches the DOM directly, never through React state;
+- **React renders** only for patch changes (one commit for the document, at most one more for wire geometry) and for status that people read (engine state, recorder, save state): ~4 commits/s while playing.
+
+Measured numbers are in TESTING.md §17.
+
+### 29.2 Rules that keep it that way
+- **Never read layout inside a drawing loop.** Canvas size comes from `cssSize()` (`src/ui/size.ts`): measured once, then updated by one shared `ResizeObserver`. Reading `clientWidth` after a previous frame's style writes forces a synchronous layout per canvas per frame.
+- **Callback refs that set state must be stable** (`useCallback`). An inline one is detached (`null`) and re-attached on every render; in the workspace that changed the wire layers' container twice per edit and re-ran all their measurements.
+- **Measured geometry is compared before it's set** (`sameGeom`, `sameLines`): the wire layers re-measure after every patch change because any edit can move a port, but they only re-render when something actually moved.
+- **Per-frame visuals write styles directly** (`el.style.width`, `transform`) from refs; they never go through `setState`.
+- Audio-thread rules (no allocation in `process()`, preallocated buffers) are in DEVELOPMENT.md and unchanged.
+
+### 29.3 Audio context lifecycle
+| Situation | What happens |
+|---|---|
+| First click or Space | `start()` → `init()` creates the context, loads the worklet, builds the node at the device's maximum width, then resumes |
+| Stop | 40 ms fade, kernels reset, context suspended (instant restart) |
+| The browser suspends the context (another app takes the device, power saving, device change) | `onstatechange` → state `suspended`; the transport reads **Resume audio**; DSP state is kept |
+| The browser closes the context | state `closed`; Start calls `shutdown()` and builds a new context (M8). Asset buffers are reloaded by `AssetManager` on the new engine. |
+| Worklet fails to load or the processor crashes | state `error` with the message; Start retries from scratch |
+| Panic | safety gain to 0 on the audio clock and kernels reset; stays silent until **release** (50 ms fade in), even across Stop/Start; a rebuilt context starts released |
+| Hidden tab | audio and recording keep running; timers (autosave, morph) are throttled; the page flushes the patch on `pagehide`/`visibilitychange` |
+
+### 29.4 Deployment
+`vite.config.ts` takes `base` from `BASE_PATH`. The worklet plugin emits `assets/<name>.worklet-<hash>.js` and exports its URL as `base + fileName`, so the worklet loads from the subpath without runtime path logic. `scripts/check-dist.mjs` fails the CI job if `index.html` or the bundle points anywhere else.

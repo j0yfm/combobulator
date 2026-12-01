@@ -111,6 +111,21 @@ export function App() {
         else if (rs === 'recording' || rs === 'paused') void recorder.stop();
         return;
       }
+      // Space: start/stop audio, unless a control has focus (Space operates that control).
+      const onControl = t && t.closest('button, a, select, summary, [role=slider], [role=button], [role=tab], [role=switch], [role=option]');
+      if (!mod && !e.altKey && e.key === ' ' && !onControl && !e.repeat) {
+        e.preventDefault();
+        const st = engine.getStatus().state;
+        if (st === 'initializing' || st === 'stopping') return;
+        void (st === 'running' ? engine.stop() : engine.start()).catch((err: Error) => notify(err.message, 'error'));
+        return;
+      }
+      // ?: open or close the help panel.
+      if (!mod && e.key === '?' && !onControl) {
+        e.preventDefault();
+        setHelpOpen((o) => !o);
+        return;
+      }
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void library.save();

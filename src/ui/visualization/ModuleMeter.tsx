@@ -1,4 +1,5 @@
 /** Thin per-lane output activity meter for a module card (engine telemetry, drawn by the shared rAF loop). */
+import { cssSize } from '../size.ts';
 import { useRef } from 'react';
 import type { AudioEngine } from '../../audio/engine/AudioEngine.ts';
 import { useFrame } from '../raf.ts';
@@ -17,8 +18,8 @@ export function ModuleMeter({ engine, moduleId, label }: { engine: AudioEngine; 
     const lv = engine.getModuleLevels(moduleId);
     const lanes = Math.max(1, lv?.length ?? 1);
     const dpr = window.devicePixelRatio || 1;
-    const W = cv.clientWidth || 200;
-    const H = cv.clientHeight || 6;
+    const W = cssSize(cv).w || 200;
+    const H = cssSize(cv).h || 6;
     if (cv.width !== Math.round(W * dpr)) {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
