@@ -37,7 +37,7 @@ test('round trip preserves compiled audio behaviour (same compiled plan)', () =>
 test('the file format is human-readable and versioned', () => {
   const text = serializePatch(defaultPatch(R));
   assert.match(text, /"format": "atelier-field\/patch"/);
-  assert.match(text, /"schemaVersion": 1/);
+  assert.match(text, /"schemaVersion": 2/);
   assert.match(text, /\n {2}"graph"/, 'pretty-printed');
 });
 
@@ -84,12 +84,12 @@ test('missing parameters are filled with defaults', () => {
   assert.equal(doc.graph.modules[1]!.params['mix'], 1);
 });
 
-test('migration: schema 0 (no autoRoute) loads as schema 1', () => {
+test('migration: schema 0 (no autoRoute) upgrades step by step to the current schema', () => {
   const raw = JSON.parse(serializePatch(defaultPatch(R)));
   raw.schemaVersion = 0;
   delete raw.settings;
   const { doc } = parsePatch(raw, R);
-  assert.equal(doc.schemaVersion, 1);
+  assert.equal(doc.schemaVersion, 2);
   assert.equal(doc.settings.autoRoute, true);
 });
 

@@ -9,6 +9,7 @@
  */
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { continuousParam, enumParam } from '../../../core/parameters/spec.ts';
+import { randomizeControl } from '../../strategies/randomize.ts';
 
 export const CONTROL_MAPPINGS = ['linear', 'exponential', 'logarithmic', 's-curve', 'steps'] as const;
 
@@ -35,6 +36,7 @@ export const controlDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'multichannel', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: false },
+  randomize: randomizeControl,
   defaultConfig: () => ({}),
   sanitizeConfig: (c) => c,
   params: () => PARAMS,

@@ -186,6 +186,7 @@ export const genDescriptor: ModuleDescriptor = {
     supportsSpread: true,
   },
   randomize: randomizeGen,
+  morphGates: (config) => Array.from({ length: componentCount(config) }, (_, c) => ({ gate: componentParamId(c, 'on'), level: componentParamId(c, 'amp') })),
   defaultConfig: () => ({ components: GEN_DEFAULT_COMPONENTS }),
   sanitizeConfig: (c) => ({ ...c, components: componentCount(c) }),
   params: (config) => {

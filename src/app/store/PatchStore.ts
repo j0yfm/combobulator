@@ -17,6 +17,18 @@ export interface StoreSnapshot {
   version: number;
 }
 
+/**
+ * Optional information attached to a commit for listeners (not stored):
+ *   graphFadeMs  crossfade to use if this change needs a new engine graph (a morph's structural switch)
+ *   transient    part of a continuous automatic change (a running morph): autosave may wait for it to settle
+ *   source       who made the change ('morph', 'user', …), for diagnostics
+ */
+export interface CommitHint {
+  graphFadeMs?: number;
+  transient?: boolean;
+  source?: string;
+}
+
 const HISTORY_LIMIT = 200;
 const COALESCE_MS = 1200;
 
@@ -30,6 +42,7 @@ export class PatchStore {
   #snapshot: StoreSnapshot;
   #listeners = new Set<() => void>();
   #now: () => number;
+  #hint: CommitHint | null = null;
 
   constructor(doc: PatchDocument, opts: { now?: () => number } = {}) {
     this.#doc = doc;
@@ -49,7 +62,12 @@ export class PatchStore {
    * Commit a new document. `coalesceKey`: consecutive commits with the same
    * key within a short window replace the latest undo step instead of adding one.
    */
-  commit(next: PatchDocument, opts: { coalesceKey?: string } = {}): void {
+  /** The hint of the change being delivered right now (null outside commits, or when none was given). */
+  get hint(): CommitHint | null {
+    return this.#hint;
+  }
+
+  commit(next: PatchDocument, opts: { coalesceKey?: string; hint?: CommitHint } = {}): void {
     if (next === this.#doc) return;
     const now = this.#now();
     const merge = !!opts.coalesceKey && opts.coalesceKey === this.#coalesceKey && now - this.#coalesceAt < COALESCE_MS;
@@ -60,7 +78,12 @@ export class PatchStore {
     this.#future = [];
     this.#coalesceKey = opts.coalesceKey ?? null;
     this.#coalesceAt = now;
-    this.#set(next);
+    this.#hint = opts.hint ?? null;
+    try {
+      this.#set(next);
+    } finally {
+      this.#hint = null;
+    }
   }
 
   /** Replace the document without an undo step (loading a patch, restoring a session). Clears history. */
@@ -69,6 +92,20 @@ export class PatchStore {
     this.#future = [];
     this.#coalesceKey = null;
     this.#set(doc);
+  }
+
+  /**
+   * Replace the current document without adding an undo step (bookkeeping
+   * such as the saved revision number). Listeners are notified as usual.
+   */
+  amend(doc: PatchDocument, opts: { hint?: CommitHint } = {}): void {
+    if (doc === this.#doc) return;
+    this.#hint = opts.hint ?? null;
+    try {
+      this.#set(doc);
+    } finally {
+      this.#hint = null;
+    }
   }
 
   undo(): boolean {

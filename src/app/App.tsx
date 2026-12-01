@@ -3,62 +3,70 @@
  * help and notices. The patch lives in the PatchStore; EngineSync mirrors it
  * into the AudioEngine; the session autosaves to IndexedDB.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { assets, engine } from './engine.ts';
 import { descriptorRegistry } from '../modules/registry.descriptors.ts';
 import { PatchStore } from './store/PatchStore.ts';
 import { EngineSync } from './store/EngineSync.ts';
 import { createActions } from './actions.ts';
 import { defaultPatch } from '../core/patch/document.ts';
-import { parsePatch } from '../core/patch/serialize.ts';
-import { createAutosaver, loadSessionText, requestPersistence } from '../storage/session.ts';
+import { requestPersistence } from '../storage/session.ts';
+import { idbBackend } from '../storage/idb.ts';
+import { PatchLibrary } from '../storage/library.ts';
+import { LibraryController } from './library.ts';
+import { MorphController } from './morph.ts';
 import { notify } from '../ui/notices.ts';
-import { TopBar } from '../ui/panels/TopBar.tsx';
+import { TopBar, type SidePanel } from '../ui/panels/TopBar.tsx';
 import { Workspace } from '../ui/workspace/Workspace.tsx';
 import { EnginePanel } from '../ui/panels/EnginePanel.tsx';
 import { HelpPanel } from '../ui/panels/HelpPanel.tsx';
+import { PatchBrowser } from '../ui/panels/PatchBrowser.tsx';
+import { StatesPanel } from '../ui/panels/StatesPanel.tsx';
 import { Notices } from '../ui/panels/Notices.tsx';
 import { ErrorBoundary } from '../ui/panels/ErrorBoundary.tsx';
 
 export const store = new PatchStore(defaultPatch(descriptorRegistry));
 export const actions = createActions(store, descriptorRegistry, notify, assets);
 const sync = new EngineSync(store, engine, { onError: (m) => notify(`Engine: ${m}`, 'error') });
+const RESCUE_KEY = 'combobulator.rescue';
+const rescueStore = {
+  get: () => (typeof localStorage !== 'undefined' ? localStorage.getItem(RESCUE_KEY) : null),
+  set: (v: string) => localStorage.setItem(RESCUE_KEY, v),
+  clear: () => {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(RESCUE_KEY);
+  },
+};
+export const library = new LibraryController(store, new PatchLibrary(idbBackend, descriptorRegistry), idbBackend, descriptorRegistry, notify, { assets, rescue: rescueStore });
+export const morph = new MorphController(store, descriptorRegistry, notify);
 
 // Debug and smoke-test handles (read-mostly).
 // Keep every audio file the patch references loaded in the engine (re-decoded from IndexedDB when needed).
 assets.sync(store.getDoc());
 store.subscribe(() => assets.sync(store.getDoc()));
 
-Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync, __atelierAssets: assets });
+Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync, __atelierAssets: assets, __atelierLibrary: library, __atelierMorph: morph });
 
 export function App() {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [engineOpen, setEngineOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [restored, setRestored] = useState(false);
+  const [panel, setPanel] = useState<SidePanel | null>(null);
 
-  // Restore the previous session once, then autosave every change.
+  // Open the library (restores the patch used last time), then autosave every change.
   useEffect(() => {
-    let cancelled = false;
-    loadSessionText()
-      .then((text) => {
-        if (cancelled || !text) return;
-        const { doc, warnings } = parsePatch(text, descriptorRegistry);
-        store.load(doc);
-        warnings.forEach((w) => notify(w, 'warning'));
-      })
-      .catch((e: Error) => notify(`Could not restore the previous session: ${e.message}`, 'warning'))
-      .finally(() => !cancelled && setRestored(true));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  const autosave = useMemo(() => createAutosaver(), []);
-  useEffect(() => {
-    if (restored) autosave(snap.doc);
-  }, [snap.doc, restored, autosave]);
-  useEffect(() => {
+    void library.init();
     void requestPersistence();
+    const flush = () => {
+      library.rescue();
+      void library.flush();
+    };
+    const onVis = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   // Global keys: Esc = panic (always), undo/redo.
@@ -66,12 +74,18 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         engine.panic();
+        morph.stop();
         return;
       }
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
       if (typing) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void library.save();
+        return;
+      }
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) store.redo();
@@ -95,6 +109,10 @@ export function App() {
         engineOpen={engineOpen}
         onToggleEngine={() => setEngineOpen((o) => !o)}
         onToggleHelp={() => setHelpOpen((o) => !o)}
+        library={library}
+        morph={morph}
+        panel={panel}
+        onPanel={(p) => setPanel((cur) => (cur === p ? null : p))}
       />
       {engineOpen && <EnginePanel />}
       <main className="main">
@@ -102,6 +120,8 @@ export function App() {
           <Workspace doc={snap.doc} registry={descriptorRegistry} actions={actions} />
         </ErrorBoundary>
       </main>
+      {panel === 'patches' && <PatchBrowser doc={snap.doc} library={library} actions={actions} onClose={() => setPanel(null)} />}
+      {panel === 'states' && <StatesPanel doc={snap.doc} registry={descriptorRegistry} actions={actions} morph={morph} library={library} onClose={() => setPanel(null)} />}
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
       <Notices />
     </div>

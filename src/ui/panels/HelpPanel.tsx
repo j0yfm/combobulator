@@ -26,12 +26,20 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li><b>Control</b>: one big Macro fader; shape it with Mapping, Scaling, Min/Max, Polarity and Offset, then scale each destination on its connection.</li>
         <li><b>Peak</b>: an envelope fired by its Trigger button, by sound (wire any audio output into its <b>Trig</b> input; set Sensitivity), by another module’s events (Play’s loop wraps), by any modulator through <b>Trig in</b>, or by its clock.</li>
       </ul>
+      <h2>Patches and states</h2>
+      <ul>
+        <li><b>Patches</b>: every patch stored in this browser. New, open, rename, duplicate, delete (Undo in the notice), history, import <b>.field.json</b> or <b>.field.zip</b>, export with or without the audio files.</li>
+        <li>Changes save automatically (top bar: <i>unsaved → saved</i>). <b>Save</b> / Ctrl+S also keeps a version in the patch's history.</li>
+        <li><b>States › States &amp; morph</b>: capture the whole patch; click a snapshot to recall it, <b>morph →</b> to glide there. Pick <b>A</b> and <b>B</b> and drag the slider, or press ▶ (once, ping-pong, or wander through all snapshots). Structural differences crossfade at the midpoint.</li>
+        <li><b>States › Module</b>: snapshots of one module (export/import as files), 🔒 locks, randomise the module or only ticked parameters.</li>
+        <li><b>States › Randomise</b>: intensity, seed (the same seed from the same state repeats a result), which modules take part, modulation. Every randomise is one undo step.</li>
+      </ul>
       <h2>Keys</h2>
       <ul>
-        <li><b>Esc</b> panic (instant silence) · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>
+        <li><b>Esc</b> panic (instant silence; also stops a morph) · <b>Ctrl+S</b> save · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>
         <li>With a card focused: <b>Delete</b> remove · <b>Ctrl+D</b> duplicate · <b>B</b> bypass · <b>Alt+←/→</b> move</li>
       </ul>
-      <p className="dim">Your workspace is saved in this browser automatically. Export saves a file you can import later.</p>
+      <p className="dim">Patches are saved in this browser automatically. To move one to another machine, export it with its audio from Patches.</p>
     </aside>
   );
 }

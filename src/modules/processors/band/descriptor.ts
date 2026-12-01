@@ -9,6 +9,7 @@
 import type { JsonObject } from '../../../types/common.ts';
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { booleanParam, continuousParam, decibelParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizeBand } from '../../strategies/randomize.ts';
 
 /** Window names, in the order of fft.ts makeWindow(kind). */
 export const WINDOWS = ['hann', 'hamming', 'blackman', 'blackman-harris', 'triangle'] as const;
@@ -55,6 +56,7 @@ export const bandDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [{ key: 0, id: 'spectrum', kind: 'frame', maxHz: 30, size: BAND_SPECTRUM_BINS * 2 + 2 }],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'per-lane', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: true },
+  randomize: randomizeBand,
   defaultConfig: () => ({ fftSize: 2048 }),
   sanitizeConfig: (c) => ({ ...c, fftSize: bandFftSize(c) }),
   params: () => PARAMS,

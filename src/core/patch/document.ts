@@ -1,12 +1,24 @@
 /** Patch document creation (Governing Spec §13). */
 import type { PatchId, Seed } from '../../types/common.ts';
-import type { PatchDocument } from '../../types/patch.ts';
+import type { PatchDocument, RandomSettings } from '../../types/patch.ts';
 import { PATCH_FORMAT, PATCH_SCHEMA_VERSION } from '../../types/patch.ts';
 import type { DescriptorRegistry } from '../graph/registry.ts';
 import { addModule, autoChain, createGraph, createModuleInstance, hashSeed, newId } from '../graph/ops.ts';
 import { DEFAULT_MAP } from '../channels/map.ts';
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';
+
+export const defaultMeta = (): PatchDocument['meta'] => ({ description: '', tags: [], revision: 0 });
+
+export const defaultRandomSettings = (masterSeed: Seed): RandomSettings => ({
+  masterSeed,
+  reproducible: true,
+  lastSeed: null,
+  intensity: 0.5,
+  locked: {},
+  skipModules: [],
+  modulation: { vary: true, add: 0 },
+});
 
 export function emptyPatch(opts: { name?: string; channels?: number; seed?: Seed } = {}): PatchDocument {
   const now = Date.now();
@@ -22,9 +34,10 @@ export function emptyPatch(opts: { name?: string; channels?: number; seed?: Seed
     audio: { channels: opts.channels ?? 2, inputMap: DEFAULT_MAP, outputMap: DEFAULT_MAP },
     graph: createGraph(),
     snapshots: [],
-    random: { masterSeed: opts.seed ?? hashSeed(id), reproducible: true },
+    meta: defaultMeta(),
+    random: defaultRandomSettings(opts.seed ?? hashSeed(id)),
     assets: [],
-    settings: { morphDurationMs: 2000, autoRoute: true },
+    settings: { morphDurationMs: 4000, morphCurve: 'smooth', morphMode: 'once', autoRoute: true },
   };
 }
 

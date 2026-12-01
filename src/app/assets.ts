@@ -91,7 +91,12 @@ export class AssetManager {
 
   /** Import a local file. Resolves with its AssetRef (existing ref when the same bytes were imported before). */
   async importFile(file: File): Promise<AssetRef> {
-    const bytes = await file.arrayBuffer();
+    return this.importBytes(await file.arrayBuffer(), file.name, file.type);
+  }
+
+  /** Import file bytes (from a file or a patch bundle). Same deduplication and decoding as importFile. */
+  async importBytes(bytes: ArrayBuffer, fileName: string, mimeType = ''): Promise<AssetRef> {
+    const file = { name: fileName, type: mimeType };
     const id = `a_${(await sha256Hex(bytes)).slice(0, 24)}` as AssetId;
     const existing = await idbGet<AssetRecord>('assets', id);
     this.#set(id, { state: 'loading' });
@@ -123,6 +128,17 @@ export class AssetManager {
     if (!this.#engine.isAssetLoaded(id)) this.#engine.loadAsset(id, decoded);
     this.#set(id, { state: 'ready', peaks });
     return ref;
+  }
+
+  /** The original bytes of a stored file (for bundle export), or null if it isn't stored here. */
+  async storedBytes(id: string): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+    const rec = await idbGet<AssetRecord>('assets', id);
+    if (!rec) return null;
+    return { bytes: new Uint8Array(await rec.blob.arrayBuffer()), mimeType: rec.ref.mimeType };
+  }
+
+  async isStored(id: string): Promise<boolean> {
+    return !!(await idbGet<AssetRecord>('assets', id));
   }
 
   /** Make sure every asset the patch references is loaded in the engine (or marked missing). */

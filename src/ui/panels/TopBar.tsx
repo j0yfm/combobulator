@@ -1,10 +1,16 @@
-/** Top bar: transport, status, patch, routing, history, output and safety. */
-import { useRef, useSyncExternalStore } from 'react';
+/** Top bar: transport, status, patch (name, save state, browser, states), routing, history, output and safety. */
+import { useSyncExternalStore } from 'react';
 import type { PatchDocument } from '../../types/patch.ts';
 import type { Actions } from '../../app/actions.ts';
 import { engine } from '../../app/engine.ts';
 import { notify } from '../notices.ts';
 import { MiniOutputMeter } from '../visualization/MiniOutputMeter.tsx';
+import type { LibraryController } from '../../app/library.ts';
+import type { MorphController } from '../../app/morph.ts';
+
+export type SidePanel = 'patches' | 'states';
+
+const SAVE_LABEL = { loading: 'opening…', saved: 'saved', unsaved: 'unsaved', saving: 'saving…', error: 'not saved' } as const;
 
 export function TopBar({
   doc,
@@ -14,6 +20,10 @@ export function TopBar({
   onToggleEngine,
   engineOpen,
   onToggleHelp,
+  library,
+  morph,
+  panel,
+  onPanel,
 }: {
   doc: PatchDocument;
   actions: Actions;
@@ -22,9 +32,14 @@ export function TopBar({
   onToggleEngine: () => void;
   engineOpen: boolean;
   onToggleHelp: () => void;
+  library: LibraryController;
+  morph: MorphController;
+  panel: SidePanel | null;
+  onPanel: (p: SidePanel) => void;
 }) {
   const s = useSyncExternalStore(engine.subscribe, engine.getStatus);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const lib = useSyncExternalStore(library.subscribe, library.getStatus);
+  const mo = useSyncExternalStore(morph.subscribe, morph.getStatus);
   const running = s.state === 'running';
   const busy = s.state === 'initializing' || s.state === 'stopping';
 
@@ -63,26 +78,22 @@ export function TopBar({
         <button type="button" onClick={actions.redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z or Ctrl+Y)" aria-label="Redo">
           ↷
         </button>
-        <button type="button" onClick={actions.newPatch} title="Start a new patch (undoable)">
-          New
+        <span
+          className={`save-state save-${lib.state}`}
+          data-testid="save-state"
+          title={lib.state === 'error' ? `Not saved: ${lib.error ?? ''}. Use Export in Patches to keep a copy.` : lib.savedAt ? `Saved in this browser at ${new Date(lib.savedAt).toLocaleTimeString()}. Changes save automatically.` : 'Changes save automatically'}
+        >
+          {SAVE_LABEL[lib.state]}
+        </span>
+        <button type="button" onClick={() => void library.save()} title="Save now and keep a version in this patch's history (Ctrl+S)" data-testid="save">
+          Save
         </button>
-        <button type="button" onClick={actions.exportPatch} title="Download this patch as a .field.json file">
-          Export
+        <button type="button" className={`toggle${panel === 'patches' ? ' on' : ''}`} aria-pressed={panel === 'patches'} onClick={() => onPanel('patches')} data-testid="open-patches" title="Patch browser: open, create, rename, duplicate, delete, import and export patches">
+          Patches
         </button>
-        <button type="button" onClick={() => fileRef.current?.click()} title="Load a .field.json patch file">
-          Import
+        <button type="button" className={`toggle${panel === 'states' ? ' on' : ''}`} aria-pressed={panel === 'states'} onClick={() => onPanel('states')} data-testid="open-states" title="Snapshots, morphing and randomisation">
+          States{mo.running ? ` ◐ ${Math.round(mo.position * 100)}%` : ''}
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void actions.importPatch(f);
-            e.target.value = '';
-          }}
-        />
       </div>
 
       <div className="tb-group">

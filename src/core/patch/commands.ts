@@ -28,6 +28,7 @@ import {
   updateModule,
 } from '../graph/ops.ts';
 import { validateAudioGraph } from '../graph/validate.ts';
+import { referencedAssetIds } from './assetRefs.ts';
 
 export class CommandError extends Error {
   readonly reason: string;
@@ -248,8 +249,8 @@ export function setModuleAsset(doc: PatchDocument, registry: DescriptorRegistry,
   if (!m || !desc) throw new CommandError(`Unknown module ${id}`, 'unknown-module');
   if (!desc.assetSlots.some((s) => s.id === slot)) throw new CommandError(`${desc.displayName} has no asset slot "${slot}"`, 'invalid-value');
   const graph = updateModule(doc.graph, id, (x) => ({ ...x, assets: { ...x.assets, [slot]: ref ? { assetId: ref.id, fileName: ref.fileName } : null } }));
-  const used = new Set<string>();
-  for (const mm of graph.modules) for (const b of Object.values(mm.assets)) if (b) used.add(b.assetId);
+  // Keep refs still used by a module, a module snapshot or a patch snapshot.
+  const used = referencedAssetIds({ graph, snapshots: doc.snapshots });
   const assets = doc.assets.filter((a) => used.has(a.id) && a.id !== ref?.id);
   if (ref) assets.push(ref);
   return { ...doc, graph, assets, modifiedAt: Date.now() };

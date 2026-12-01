@@ -65,6 +65,8 @@ export interface RandomizeContext {
   excluded: ReadonlySet<string>;
   current: Readonly<ParamValues>;
   config: Readonly<JsonObject>;
+  /** The module's descriptor (for parameter specs under this config). */
+  descriptor: ModuleDescriptor;
 }
 
 export interface ModuleDescriptor {
@@ -101,6 +103,14 @@ export interface ModuleDescriptor {
    * randomiser uses each ParamSpec's randomisation constraints.
    */
   randomize?(ctx: RandomizeContext): Partial<ParamValues>;
+
+  /**
+   * On/off switches paired with the level they gate (Gen's component on + amp,
+   * Time's tap on + level). When a morph turns one of them on or off, the
+   * switch stays on for the whole morph and the level fades from or to
+   * silence, instead of the sound appearing or vanishing at one instant.
+   */
+  morphGates?(config: Readonly<JsonObject>): ReadonlyArray<{ gate: string; level: string; /** Gate value that lets sound through (default 1; 0 for a mute switch). */ open?: number }>;
 
   /**
    * Upgrade stored instance data from an older descriptor version. Must

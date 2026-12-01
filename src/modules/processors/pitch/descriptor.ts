@@ -10,6 +10,7 @@
 import type { JsonObject } from '../../../types/common.ts';
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { continuousParam, decibelParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizePitch } from '../../strategies/randomize.ts';
 
 export const PITCH_MODES = ['granular', 'spectral', 'shift'] as const;
 export const PITCH_FFT_SIZES = [512, 1024, 2048, 4096] as const;
@@ -48,6 +49,7 @@ export const pitchDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'per-lane', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: true },
+  randomize: randomizePitch,
   defaultConfig: () => ({ fftSize: 2048 }),
   sanitizeConfig: (c) => ({ ...c, fftSize: pitchFftSize(c) }),
   params: () => PARAMS,

@@ -68,6 +68,9 @@ export interface ModuleSnapshot {
   state: JsonValue | null;
   /** Modulation connections that target this module at capture time (Module Reference §14.2). */
   modulation: ModConnection[];
+  /** Audio files bound to the module at capture time (Play's file). Absent in snapshots made before schema 2. */
+  assets?: Record<string, AssetBinding | null>;
+  extra?: JsonObject;
 }
 
 export interface ModuleInstance {

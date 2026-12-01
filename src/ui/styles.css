@@ -329,3 +329,50 @@ body.dragging-module .slot { pointer-events: auto; }
 .viz-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 22px; }
 .viz-foot .dim { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viz-foot button { flex-shrink: 0; }
+
+/* ---------- M5: side panels (patch browser, states) ---------- */
+.side-panel { position: fixed; right: 0; top: 44px; bottom: 0; width: 430px; max-width: 100vw; background: #151518; border-left: 1px solid var(--line-2); z-index: 35; display: flex; flex-direction: column; box-shadow: -10px 0 30px #0008; overflow-y: auto; overscroll-behavior: contain; }
+.sp-head { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: #151518; z-index: 1; }
+.sp-head h2 { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; margin: 0; }
+.sp-head .close { margin-left: auto; }
+.sp-tabs { display: flex; gap: 4px; }
+.sp-body { display: flex; flex-direction: column; }
+.sp-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.sp-sep { width: 1px; height: 18px; background: var(--line-2); margin: 0 2px; }
+.sp-section { padding: 9px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.sp-section h3 { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin: 0; font-weight: normal; }
+.sp-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.sp-row .grow, .grow { flex: 1; min-width: 0; }
+.sp-foot { padding: 8px 12px 16px; margin: 0; line-height: 1.5; }
+.side-panel input:not([type]), .side-panel input[type='search'], .side-panel input[type='number'], .side-panel textarea { background: #0f0f11; border: 1px solid var(--line-2); border-radius: 4px; padding: 3px 6px; color: var(--text); }
+.side-panel textarea { font: inherit; resize: vertical; width: 100%; box-sizing: border-box; }
+.meta-tags { width: 100%; box-sizing: border-box; }
+.pb-search { margin: 8px 12px 0; }
+.pb-list, .snap-list, .param-list, .pb-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pb-list { padding: 8px 12px; }
+.pb-item, .snap-item { border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; display: grid; gap: 4px; background: #19191c; }
+.pb-item.current { border-color: var(--accent-dim); }
+.pb-name, .snap-name { text-align: left; background: transparent; border-color: transparent; padding: 1px 2px; min-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-name:disabled { opacity: 1; color: var(--accent); }
+.pb-meta { font-size: 11px; }
+.pb-desc { font-size: 11px; white-space: pre-wrap; color: #bdbbb5; }
+.pb-actions { display: flex; flex-wrap: wrap; gap: 3px; }
+.pb-history { padding: 4px 0 0 8px; border-left: 2px solid var(--line-2); font-size: 11px; }
+.snap-item.is-b { border-color: var(--manual); }
+.snap-item.is-a { border-color: var(--accent-dim); }
+.morph-slider input[type='range'] { accent-color: var(--accent); }
+.morph-summary { margin: 0; font-size: 11px; line-height: 1.5; }
+.param-list { max-height: 340px; overflow-y: auto; }
+.param-list li.locked .param-pick { color: var(--dim); }
+.param-group { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 4px; }
+.param-pick { display: flex; gap: 6px; align-items: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.param-val { font-size: 11px; white-space: nowrap; }
+.icon.lock { filter: grayscale(1); opacity: 0.45; }
+.icon.lock.on { filter: none; opacity: 1; }
+.save-state { font-size: 11px; color: var(--dim); min-width: 5.5em; }
+.save-state.save-unsaved, .save-state.save-saving { color: var(--accent); }
+.save-state.save-error { color: var(--danger); }
+.notice-action { margin-left: 8px; }
+@media (max-width: 700px) { .side-panel { top: 0; width: 100vw; } }
+.sp-body > .sp-row { padding: 8px 12px 0; }
+.side-panel button { white-space: nowrap; }

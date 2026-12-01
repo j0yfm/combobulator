@@ -8,6 +8,7 @@
  */
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { booleanParam, continuousParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizeNothing } from '../../strategies/randomize.ts';
 
 export const VIZ_CHANNELS = ['all', 'sum', 'side', '1', '2', '3', '4', '5', '6', '7', '8'] as const;
 export const VIZ_VIEWS = ['scope', 'waveform', 'spectrum', 'spectrogram', 'meters'] as const;
@@ -37,6 +38,7 @@ export const vizDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [{ key: 0, id: 'analysis', kind: 'frame', maxHz: 30 }],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'multichannel', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: false },
+  randomize: randomizeNothing,
   defaultConfig: () => ({ view: 'scope' }),
   sanitizeConfig: (c) => ({ ...c, view: (VIZ_VIEWS as readonly string[]).includes(String(c['view'])) ? String(c['view']) : 'scope' }),
   params: () => PARAMS,

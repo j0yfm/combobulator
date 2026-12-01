@@ -9,7 +9,14 @@ import type { ChannelMapSpec } from './channels.ts';
 import type { PatchGraph } from './graph.ts';
 
 export const PATCH_FORMAT = 'atelier-field/patch';
-export const PATCH_SCHEMA_VERSION = 1;
+/**
+ * Schema history:
+ *   0  pre-release (no settings.autoRoute)
+ *   1  M1B–M4
+ *   2  M5: meta (description, tags, revision), randomisation constraints and
+ *      seeds in `random`, morph settings, validated snapshots, assets on module snapshots
+ */
+export const PATCH_SCHEMA_VERSION = 2;
 
 export interface AssetRef {
   id: AssetId;
@@ -30,6 +37,40 @@ export interface PatchSnapshot {
   channels: number;
   /** A full copy of the graph: modules, parameters, connections, modulation, module state. */
   graph: PatchGraph;
+  /** Data a snapshot carried that this version could not use (unknown modules, invalid connections). */
+  extra?: JsonObject;
+}
+
+export interface PatchMeta {
+  description: string;
+  tags: string[];
+  /** Incremented by every explicit save ("Save" in the patch browser); autosaves leave it alone. */
+  revision: number;
+}
+
+/** Morph curve: how time maps to position. */
+export type MorphCurve = 'linear' | 'smooth' | 'exponential';
+/** once: go to the target and stop; pingpong: back and forth until stopped; wander: an endless walk through the patch snapshots. */
+export type MorphMode = 'once' | 'pingpong' | 'wander';
+
+export interface RandomSettings {
+  masterSeed: Seed;
+  reproducible: boolean;
+  /** Seed of the most recent randomisation, so it can be repeated exactly. */
+  lastSeed: Seed | null;
+  /** 0..1: how far randomisation moves from the current state. */
+  intensity: number;
+  /** Per module ID: parameter IDs randomisation never changes (the user's locks). */
+  locked: Record<string, string[]>;
+  /** Module IDs left out of patch randomisation. */
+  skipModules: string[];
+  /** What patch randomisation does to modulation connections. */
+  modulation: {
+    /** Vary amount, offset and polarity of existing connections. */
+    vary: boolean;
+    /** 0..1: chance per modulator of adding one new connection to a random eligible parameter. */
+    add: number;
+  };
 }
 
 export interface PatchAudioSettings {
@@ -53,11 +94,14 @@ export interface PatchDocument {
   audio: PatchAudioSettings;
   graph: PatchGraph;
   snapshots: PatchSnapshot[];
-  random: { masterSeed: Seed; reproducible: boolean };
+  meta: PatchMeta;
+  random: RandomSettings;
   assets: AssetRef[];
   /** Morph defaults and other patch-level preferences. */
   settings: {
     morphDurationMs: number;
+    morphCurve: MorphCurve;
+    morphMode: MorphMode;
     /**
      * When true, connections between main ports follow the left-to-right
      * module order automatically (ARCHITECTURE §21.3). Manual connections are
@@ -73,5 +117,9 @@ export interface PatchBundleManifest {
   format: 'atelier-field/bundle';
   bundleVersion: 1;
   patchFile: 'patch.json';
-  assets: Array<{ id: AssetId; path: string }>;
+  assets: Array<{ id: AssetId; path: string; fileName: string; mimeType: string; byteSize: number }>;
+  /** Audio the patch references that wasn't stored on the exporting machine (not in the bundle). */
+  missing: Array<{ id: AssetId; fileName: string }>;
+  appVersion: string;
+  exportedAt: number;
 }

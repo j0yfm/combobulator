@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 1,
-  "id": "patch_a3be0023",
+  "schemaVersion": 2,
+  "id": "patch_c109aadc",
   "name": "M3 test 3: modulated modulator (Control → Agitation rate → Gen)",
-  "createdAt": 1796083898581,
-  "modifiedAt": 1796083898581,
-  "appVersion": "0.5.0",
+  "createdAt": 1796096665525,
+  "modifiedAt": 1796096665525,
+  "appVersion": "0.7.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -22,7 +22,7 @@
   "graph": {
     "modules": [
       {
-        "id": "control_2e9f312f",
+        "id": "control_06c1a41e",
         "type": "control",
         "version": 1,
         "name": "Control",
@@ -42,10 +42,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1634914424
+        "seed": 3430506065
       },
       {
-        "id": "agitation_ee84a1c9",
+        "id": "agitation_90c90658",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -67,7 +67,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1829489711
+        "seed": 3807322343
       },
       {
         "id": "gen-1",
@@ -245,11 +245,11 @@
     ],
     "modulation": [
       {
-        "id": "m:control_2e9f312f>agitation_ee84a1c9.rate",
-        "sourceId": "control_2e9f312f",
+        "id": "m:control_06c1a41e>agitation_90c90658.rate",
+        "sourceId": "control_06c1a41e",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "agitation_ee84a1c9",
+          "moduleId": "agitation_90c90658",
           "paramId": "rate"
         },
         "enabled": true,
@@ -266,13 +266,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 4063419212,
+        "seed": 2610124667,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_ee84a1c9>gen-1.component[0].freq",
-        "sourceId": "agitation_ee84a1c9",
+        "id": "m:agitation_90c90658>gen-1.component[0].freq",
+        "sourceId": "agitation_90c90658",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -292,20 +292,35 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1163596929,
+        "seed": 2471810429,
         "phase": 0,
         "rateScale": 1
       }
     ]
   },
   "snapshots": [],
+  "meta": {
+    "description": "",
+    "tags": [],
+    "revision": 0
+  },
   "random": {
-    "masterSeed": 1696147592,
-    "reproducible": true
+    "masterSeed": 2289260674,
+    "reproducible": true,
+    "lastSeed": null,
+    "intensity": 0.5,
+    "locked": {},
+    "skipModules": [],
+    "modulation": {
+      "vary": true,
+      "add": 0
+    }
   },
   "assets": [],
   "settings": {
-    "morphDurationMs": 2000,
+    "morphDurationMs": 4000,
+    "morphCurve": "smooth",
+    "morphMode": "once",
     "autoRoute": true
   }
 }

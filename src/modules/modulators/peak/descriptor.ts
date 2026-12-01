@@ -15,6 +15,7 @@
  */
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { booleanParam, continuousParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizePeak } from '../../strategies/randomize.ts';
 
 const ms = (id: string, label: string, min: number, max: number, def: number, description: string) => ({
   ...frequencyParam({ id, label, min, max, default: def, unit: 'ms', smoothingMs: 20, rate: 'control', spanOctaves: 3, description }),
@@ -54,6 +55,7 @@ export const peakDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'multichannel', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: false },
+  randomize: randomizePeak,
   defaultConfig: () => ({ listen: '', listenEvent: '' }),
   sanitizeConfig: (c) => ({ ...c, listen: typeof c['listen'] === 'string' ? c['listen'] : '', listenEvent: typeof c['listenEvent'] === 'string' ? c['listenEvent'] : '' }),
   params: () => PARAMS,

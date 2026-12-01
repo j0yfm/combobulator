@@ -9,6 +9,7 @@
  */
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { continuousParam, decibelParam, enumParam, frequencyParam, integerParam } from '../../../core/parameters/spec.ts';
+import { randomizeComb } from '../../strategies/randomize.ts';
 
 export const COMB_MAX_VOICES = 8;
 export const COMB_RELATIONS = ['unison', 'harmonic', 'odd', 'octaves', 'fifths', 'ratio', 'stretched'] as const;
@@ -63,6 +64,7 @@ export const combDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'per-lane', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: true },
+  randomize: randomizeComb,
   defaultConfig: () => ({}),
   sanitizeConfig: (c) => c,
   params: () => PARAMS,

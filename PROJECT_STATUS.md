@@ -1,9 +1,22 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-11-30, Milestone 4 (Band, Pitch, Comb, Viz)._
+_Last updated: 2026-11-30, Milestone 5 (patches, snapshots, randomisation, morphing)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M5
+| Area | What exists | Where |
+|---|---|---|
+| Patch storage | IndexedDB library (summaries + JSON), history (20 per patch, reasons), migration on load with backup, delete with undo, restore, import with ID-clash handling | `src/storage/library.ts`, `kv.ts`, `idb.ts` |
+| Autosave | debounced 2 s / max 30 s, transient-aware, skip-if-unchanged, backups every 10 min, flush + localStorage rescue on page hide, error state | `src/app/library.ts` |
+| Patch browser | new, open, rename, duplicate, delete+undo, search, history/restore, description/tags, import JSON/zip, export JSON/zip | `src/ui/panels/PatchBrowser.tsx` |
+| Bundles | `.field.zip` with original audio, manifest, missing list; reads stored and deflated zips | `src/storage/bundle.ts`, `zip.ts` |
+| Schema | version 2 (meta, random settings, morph settings, snapshot assets); migrations 0→1→2; snapshot validation (set aside, never dropped) | `src/core/patch/serialize.ts` |
+| Snapshots | module (params, config, state, audio, incoming modulation; file export/import) and patch (whole graph; export as patch); capture, recall, rename, duplicate, update, reorder, delete | `src/core/patch/snapshots.ts` |
+| Randomisation | per-module strategies, intensity, seeds, locks, skipped modules, selected parameters, modulation vary/add | `src/core/patch/randomize.ts`, `randomTools.ts`, `src/modules/strategies/randomize.ts` |
+| Morphing | parameter-aware interpolation, gated levels, structural switch with crossfade, validated plans; slider, play/stop, duration, curve, once/ping-pong/wander; module morph | `src/core/patch/morph.ts`, `src/app/morph.ts` |
+| States panel | States & morph, Module (snapshots, locks, selected randomise), Randomise | `src/ui/panels/StatesPanel.tsx` |
 
 ## Implemented in M4
 | Module | What exists |
@@ -57,7 +70,8 @@ _Last updated: 2026-11-30, Milestone 4 (Band, Pitch, Comb, Viz)._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **237/237** (unit 110, runtime 127) on Node 22.
+- `npm test`: **294/294** (unit 162, runtime 132) on Node 22.
+- **M5 in Chromium (sandbox build):** 42/42 checks (library start, autosave debounce and content, Ctrl+S revision, browser: description/tags, new, rename, open, duplicate, search, delete with confirm and Undo, history; module snapshot recall, locks hold under randomise, selected-parameter randomise; seeded patch randomise reproducible; patch snapshots, morph slider (linear mix, geometric decay), timed morph and progress, one undo step, ping-pong, Esc stops; structural morph with one graph change and no burst; everything survives a reload; audio bundle export and import into a fresh browser profile (file restored, Play shows it); JSON without audio reports the missing file; schema-1 file upgraded; no faults, no console errors), plus all earlier browser suites.
 - **M4 in Chromium (sandbox build):** 30/30 checks (insert all four from the library, audio through the chain, Band frames and drag, Pitch readout and mode controls, Comb voices, all five Viz displays, frame rate, Freeze, draw cost ~0.15 ms, no frames while collapsed, modulation of Band/Pitch/Comb, bypass, duplicate, remove, undo, restore after reload, CPU, no faults or console errors), plus all earlier browser suites.
 - **M3B in Chromium (sandbox build):** 18/18 modulator-view checks with the three example patches (Agitation scope stream, six distinct trajectories, seed note, Restart; macro fader drives output and every destination; Peak contour/scope, audio-triggered Peak follows the bursting Gen, Trig-in Peak fires, event-source list, Trigger button counted; no faults or console errors), plus all earlier browser checks.
 - **M3 in Chromium (sandbox build):** 26/26 modulation checks (drag-to-connect with a live line, band and badge, live effective values, assign mode to five destinations without moving the clicked controls, lines on hover, five distinct live instance values, editor edits applied live without recompiling, undo, modulator-of-modulator, cycle and self-modulation refused with messages, Peak trigger, Show all, restore after reload, no faults or console errors), plus the M1B (30) and M2A (19) checks.
@@ -93,6 +107,13 @@ Legend: ✗ not started · ◐ partial · ✓ done
 **Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
+- **Morph runs on the main thread** (ARCHITECTURE §26.6): about 60 steps a second, joined by the engine's parameter smoothing. A busy main thread or a hidden tab (timers throttled to ~1 Hz) makes it step coarsely; it never clicks, but a background-tab morph is audibly stepped. Structural differences switch once, at the midpoint, with a crossfade; modules that exist only on one side are not "half present" in between.
+- **Morph end A** is the state the morph starts from: choosing a snapshot as A doesn't change the sound until you move the slider or press play, which first moves the patch to A (like Recall) and then glides. Changing morph settings while a morph runs stops it.
+- **Module snapshots store the module's saved state** (Play's transport position etc. as in the patch), not a live capture of kernel internals such as delay-line contents or a running envelope.
+- **Randomisation is relative to the current state:** the same seed reproduces a result only from the same starting state and intensity. Modulation randomisation adds or varies connections but never removes them (remove by hand; undo reverts a pass).
+- **Storage is per browser:** patches and audio live in this browser's IndexedDB. Moving to another browser or machine needs a `.field.zip` (with audio) or `.field.json` (audio relinked by loading the file again). Browsers may evict storage under pressure unless persistence is granted (requested automatically). The unload rescue copy uses localStorage (about 5 MB); a larger patch relies on the IndexedDB write alone.
+- **Bundles are uncompressed** (audio is already dense); there's no size limit beyond memory, so a bundle with very long files is large.
+- **History** keeps 20 versions per patch; deleted patches keep their history until purged (there is no UI to purge it yet).
 - **Latency between parallel paths isn't compensated by the engine.** Band (FFT size) and Pitch spectral mode (FFT size) delay their output; in series that's harmless, but two branches with different latencies mixed together will be offset. Each module aligns its own dry path.
 - **Band:** parameters update once per hop (~94 Hz at 2048); an FFT-size change briefly gaps the sound; one shaping band (plus tilt and stripes) rather than a multi-band shaper; no bin redistribution; Freeze captures whatever the current frame is (switch it on while sound is playing).
 - **Pitch:** see DSP_NOTES §5: granular doubles transients at large downward ratios and aligns sub-67 Hz material less well; spectral smears transients and has FFT-size latency, no formant preservation; shift mode is inharmonic by design and degrades below ~30 Hz.
@@ -105,18 +126,15 @@ Legend: ✗ not started · ◐ partial · ✓ done
 - **Peak:** no held-gate input yet (Gate is a time), so no cycle-while-held mode; one curve for the whole envelope; the audio trigger acts one quantum (2.7 ms) after the onset; Play is currently the only module that emits events.
 - **Agitation:** the modulation band on its destinations assumes the full bipolar range even when Range is positive or negative (so it shows more than can be reached).
 - **Scopes** show about 2.7 s; values are sent at the telemetry rate (30 Hz) in batches, so a background tab may show gaps.
-- The dice randomiser doesn't touch modulation connections (planned with snapshots in M5).
 - **Play:** no time-stretching (speed changes pitch and duration together). A loop that ends at the very end of the file fades out and in across the wrap (a short dip, never a click). Scrubbing follows the pointer through a 12 ms smoother, so very fast flicks are softened. Deep zoom is limited by the 2048-bucket overview (fine detail is not drawn beyond about 2048 points per file).
 - **Files:** formats other than WAV, AIFF/AIFF-C PCM and float depend on the browser (Chrome decodes MP3, FLAC, OGG, M4A/AAC; compressed AIFF-C is refused with a message). Decoded audio over 768 MB is refused. Files live in this browser's IndexedDB; a patch moved to another browser shows “missing file” until the file is loaded again.
 - **Time:** the memory budget (64 MB) can shorten the maximum time on very wide buses (32 channels × 30 s doesn't fit; the delay is clamped). Tape mode bends pitch by design; use jump for pitch-free time changes. Taps with ratio > 1 can read up to 2× the base time.
-- **Randomise** has no intensity or exclusion UI yet (the command supports both; the dice uses full intensity). Snapshot-based randomise/morph is M5.
 - **Triangle anti-aliasing is modest:** 2-point PolyBLAMP gains about 3 dB below 5 kHz and is neutral near 8 kHz. A triangle's own aliasing is already 26–53 dB down; a 4-point BLAMP is noted as a refinement (DSP_NOTES §2).
 - **Wires on narrow screens:** hidden below 640 px wide, where the connections list is the routing view.
 - **Esc always panics,** including while a menu or the library is open (safety first). Click outside to close menus.
 - **No feedback-connection UI** yet: loops are refused with an explanation. The engine supports flagged feedback edges for later.
 - **Per-channel parameter values** (Gen components per lane, `laneValue`) wait for M6. Gain's per-channel controls are separate parameters today.
 - **CPU meter is coarse** (no `performance.now()` in Chromium's worklet scope).
-- **Autosave keeps the current session only;** named patches, history and a patch browser are M5.
 
 ## Milestone sequence
 | # | Milestone | Status |
@@ -126,11 +144,11 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | M2A | Gen, Play, Gain, Time | done |
 | M3 | Polyadic modulation engine | done |
 | M3B | Modulation sources (Agitation, Control, Peak) | done |
-| **M4** | Band, Pitch, Comb, Viz | **done, awaiting review** |
+| M4 | Band, Pitch, Comb, Viz | done |
+| **M5** | Patch management, snapshots, randomisation, morphing | **done, awaiting review** |
 | next | (per the prompt sequence) | — |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |
-| M5 | Patch system, snapshots, randomisation, morph | basic persistence done here |
 | M6 | Multichannel UI | engine and modules already support 1–32 channels |
 | M7 | Recording | — |
 | M8 | Polish and deployment | — |

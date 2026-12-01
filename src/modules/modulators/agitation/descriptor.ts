@@ -7,6 +7,7 @@
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import type { ParamSpec } from '../../../types/parameters.ts';
 import { continuousParam, enumParam, frequencyParam, integerParam } from '../../../core/parameters/spec.ts';
+import { randomizeAgitation } from '../../strategies/randomize.ts';
 
 export const AGITATION_MODES = ['wander', 'walk', 'glide', 'noise', 'drift', 'intermittent', 'agitate', 'pulse-rate'] as const;
 export const AGITATION_DISTRIBUTIONS = ['uniform', 'gaussian', 'bimodal', 'heavy'] as const;
@@ -43,6 +44,7 @@ export const agitationDescriptor: ModuleDescriptor = {
   assetSlots: [],
   telemetry: [],
   channels: { input: { kind: 'any' }, output: { kind: 'any' }, processing: 'multichannel', defaultExpansion: 'duplicate', defaultReduction: 'fold', supportsSpread: false },
+  randomize: randomizeAgitation,
   defaultConfig: () => ({}),
   sanitizeConfig: (c) => c,
   params: () => PARAMS,

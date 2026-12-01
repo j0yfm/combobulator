@@ -296,7 +296,7 @@ The UI draws only what the engine reports: the glowing dot on a modulated contro
 
 ---
 
-## 10. Storage [Spec §13; types in `src/types/storage.ts`]
+## 10. Storage [Spec §13; types in `src/types/storage.ts`] ✅ M5 (see §26 for what was built)
 
 IndexedDB `atelier-field`, stores: `patches`, `patchHistory`, `assets`, `assetPeaks`, `recordings`, `recordingChunks`, `prefs`.
 
@@ -308,7 +308,7 @@ IndexedDB `atelier-field`, stores: `patches`, `patchHistory`, `assets`, `assetPe
 
 ---
 
-## 11. Snapshots, randomisation, morphing [Spec §12; Ref §14–16]
+## 11. Snapshots, randomisation, morphing [Spec §12; Ref §14–16] ✅ M5 (see §26; the morph differs from this plan)
 
 - **Module snapshot:** config, parameters, kernel state (requested from the engine with `state/request`), and copies of the modulation connections targeting the module.
 - **Patch snapshot:** a full graph copy plus the channel configuration.
@@ -538,3 +538,109 @@ Agitation (Randomness, Range, Shape on the output, Seed with reproducible per-de
 - **Analysis frames:** the protocol's `analysis` report now carries `moduleId`; the UI subscribes with `analysis/subscribe {moduleId, on}` (reference-counted in `AudioEngine.subscribeAnalysis`, renewed after an engine restart). The runtime gives each kernel's `writeTelemetry` a sink whose `analysis` flag says whether anyone is looking, and posts frames (transferred) only for subscribed modules. Views get `services.subscribeAnalysis()` / `services.analysis(key)`; `ui/visualization/useAnalysis.ts` subscribes per mount and draws on the shared animation frame only when a new frame arrives.
 - **Latency:** Band and Pitch (spectral) report `latencyFrames` and align their own dry paths. The engine does **not** yet compensate latency between parallel paths (two branches with different latencies mixed together will be offset).
 - **UI fixes found while testing:** the module library is a fixed-position, scrolling panel (with 13 module types it was clipped by the workspace scroller); a card's parameter grid can no longer be widened by its content (`grid-template-columns: minmax(0, 1fr)`).
+
+## 26. Milestone 5: patches, snapshots, randomisation, morphing
+
+### 26.1 Patch format (schema 2)
+`PATCH_SCHEMA_VERSION` = 2 (`src/types/patch.ts`). New since schema 1:
+- `meta` with `description`, `tags`, `revision`. The revision goes up by one with every explicit Save; autosaves leave it alone.
+- `random` holds the randomisation state: `masterSeed`, `reproducible`, `lastSeed`, `intensity`, `locked` (per module: parameter IDs), `skipModules`, and `modulation` (`vary`, `add`).
+- `settings` adds `morphCurve` (linear, smooth, exponential) and `morphMode` (once, pingpong, wander). `morphDurationMs` is clamped to 0–600 s.
+- Module snapshots can carry `assets` (the audio file bound at capture time). Snapshots of both kinds can carry `extra`, for data this version couldn't use.
+
+**Migration** is one step per version (0 → 1 → 2) in `serialize.ts`. Fields an older file lacks get their defaults, and fields a step doesn't know stay where they were.
+
+**Validation:**
+- Patch snapshots are restored with the same `restoreGraph` as the main graph. Unknown modules and invalid connections are set aside in the snapshot's `extra`, with a warning.
+- Module snapshots are checked against their module type. A snapshot of another type is set aside in the module's `extra.unsupportedSnapshots`, and unknown parameters go to the snapshot's `extra.unknownParams`.
+- Asset refs and settings are sanitised.
+- Nothing is silently dropped. Set-aside data is written back out on save.
+
+### 26.2 Storage (`src/storage/`)
+- **`kv.ts`** is a small key-value backend interface. `idbBackend` implements it with IndexedDB; `memoryBackend` is the test double.
+- **`PatchLibrary`** (`library.ts`):
+  - `patches` stores `{id, summary, json}`. The summary (name, dates, revision, tags, module types, counts) lets the browser list patches without parsing them.
+  - `patchHistory` is keyed by `[patchId, savedAt]` and keeps the newest 20 per patch. Entry reasons: save, autosave, pre-migration, before-restore, import, deleted.
+  - A stored older-schema patch is upgraded on load. The original text goes to history first, then the upgraded copy is written.
+  - Delete leaves a "deleted" backup and returns the record, so the browser can offer Undo.
+  - Restore backs up the version it replaces.
+  - An import whose ID is already taken gets a new ID, so both patches are kept.
+- **Bundles** (`bundle.ts`, `zip.ts`):
+  - A `.field.zip` contains `manifest.json`, `patch.json`, `README.txt` and `audio/<id>-<name>`, with the original bytes, uncompressed.
+  - The reader also accepts deflated archives (re-zipped by another tool) through `DecompressionStream`.
+  - Asset IDs are content hashes, so imported audio resolves to the same IDs without rewriting the patch.
+  - Files that weren't stored on the exporting machine are listed in the manifest as `missing`.
+
+### 26.3 LibraryController (`src/app/library.ts`)
+- **Open patch:** remembers which patch is open (`prefs.library.current`). On first run it moves the pre-M5 session autosave into the library.
+- **Autosave:**
+  - 2 s after the last change, and at least every 30 s while changes keep coming.
+  - Twice as long while a morph runs: commits carry a `transient` hint.
+  - No write when nothing changed.
+  - A history backup at most every 10 minutes of autosaving.
+  - Writes are asynchronous IndexedDB transactions on the main thread. The audio thread never waits for them.
+  - Errors are reported once, and the top bar shows "not saved".
+- **Leaving the page:** on page hide, pending changes are flushed. A synchronous copy also goes to `localStorage` (`rescue()`), because an IndexedDB write started while a tab closes may not finish. The next start merges that copy into the library if it is newer.
+- **Explicit actions:** save (revision and backup), create, open (flushes the current patch first), rename, duplicate, delete (with Undo), version history and restore, JSON and bundle export, import (JSON or bundle). After an open or import, any audio that isn't stored is reported.
+
+### 26.4 Snapshots (`src/core/patch/snapshots.ts`)
+Snapshots are pure commands over `PatchDocument`, like the M1B commands. Every capture, recall and edit is an undo step.
+- **Module snapshot:** captures config, parameters, module state (`ModuleInstance.state`), audio-file bindings, and copies of the modulation connections that target the module.
+  - Recall replaces all of these.
+  - Connections whose modulator is gone, or that would now form a cycle, are skipped with a warning.
+  - Rename, duplicate, update (overwrite with the current state) and delete are available.
+  - Export writes a small `atelier-field/module-snapshot` JSON file. It imports into any module of the same type, with its connections re-pointed at that module.
+- **Patch snapshot:** a full copy of the graph (modules, parameters, configs, audio and modulation connections) plus the bus width.
+  - Module snapshot lists are not nested inside it. On recall, each module keeps its own list.
+  - Rename, duplicate, update, reorder and delete are available. "Export" writes the snapshot as a patch of its own.
+  - Recall validates the graph first, so a snapshot that would be invalid is refused.
+- Asset references used only by snapshots are kept (`referencedAssetIds`), so recalling a snapshot can rebind its file.
+
+### 26.5 Randomisation (`src/core/patch/randomize.ts`, `randomTools.ts`, `src/modules/strategies/randomize.ts`)
+- **Seeds:**
+  - Each pass has one seed. Each module draws from `hash(moduleId, seed)`, so a module's result doesn't depend on the other modules or their order.
+  - The same seed from the same state gives the same result.
+  - Each pass records its seed as `random.lastSeed`.
+- **Strategies:** each module has its own. A strategy proposes a fresh, sensible suggestion per parameter, and the tools blend it with the current value by the intensity, in the parameter's own domain (octaves, dB or control position). Discrete choices change with a probability that grows with intensity. Constraints are kept true:
+  - Time: lowcut stays below hicut / 2, and feedback stays below runaway except occasionally at high intensity.
+  - Play: the loop end stays after its start.
+  - Comb: many voices get shorter decays.
+  - Band: only one or two spectral moves per pass.
+  - Pitch: snaps to musical, just and "outside" intervals.
+
+  Levels and output gains are never proposed, so randomising explores sound rather than loudness. Viz isn't randomised. Gen keeps its M2A strategy.
+- **Constraints:** per-module parameter locks, modules skipped from patch randomisation, the intensity setting, and "selected parameters only". Selecting a parameter randomises it even when its spec excludes it by default, such as a gain.
+- **Modulation:** "vary" moves amount (±0.5 × intensity, keeping the sign below 0.7 intensity), offset and polarity, and keeps every source and target. "Add" gives each modulator a chance of one new connection to an eligible, unlocked parameter of an included module. Each new connection is validated (no cycles) and starts modest (|amount| 0.1–0.4).
+- Each pass is one undo step.
+
+### 26.6 Morphing (`src/core/patch/morph.ts`, `src/app/morph.ts`)
+- **Plan:** `planMorph(from, to)` validates both states (module types, audio graph, every modulation connection) and refuses with a reason if either is invalid. For each module present on both sides with the same type, it lists the differing parameters as lanes:
+  - mapped parameters move in the normalised domain: frequency and time geometrically, gain in dB, linear parameters linearly, power-mapped parameters along the control
+  - discrete, enum and integer parameters follow `ParamSpec.morph` (step at start, midpoint or end)
+  - **gated levels** (`ModuleDescriptor.morphGates`: Gen component on + amp, Time tap on + level, Gain mute + trim): the switch stays open for the whole morph, and the level fades from or to silence, so a component that turns on fades in instead of appearing at one instant.
+- **Structural differences** (modules added or removed, config, audio connections, bus width, modulation connections present on one side only) switch once, at the midpoint.
+  - Before the switch every evaluated state has the source structure; after it, the target structure. Parameters of modules on both sides keep gliding across the switch.
+  - One-sided modulation connections fade their amount to 0 before the switch, or up from 0 after it.
+  - The engine applies the switch with a crossfade of a quarter of the morph duration (30 ms to 2 s): modules leaving fade out, modules arriving fade in.
+- **MorphController** (main thread):
+  - Evaluates the plan about 60 times a second and commits each state through the PatchStore. EngineSync sends only changed parameters and modulation settings, and the engine's per-parameter smoothing (10–30 ms) joins the steps into continuous movement. The structural switch is the only graph change.
+  - Ends: the current state, a patch snapshot, or a module snapshot ("morph this module to…").
+  - Controls: slider (`scrub`); play with a duration, a curve, and the modes once, ping-pong and wander. Wander is an endless walk through the patch snapshots, choosing the next one with the patch seed.
+  - Undo: each run is one undo step, and slider moves are another.
+  - Any other change to the patch stops a running morph, as does Esc.
+- *Difference from the plan in §11:* the morph runs on the main thread, not in the audio thread (`morph/start`). The engine's smoothing makes main-thread steps continuous. Being on the main thread keeps every intermediate state a normal, valid, undoable document, and it reuses the existing sync path. The cost: a busy main thread, or a hidden tab with throttled timers, makes the morph step more coarsely; it can't click, because parameter smoothing remains. Also unlike the plan, structural changes switch at the midpoint with a crossfade, instead of inserting target modules at the start.
+
+### 26.7 UI
+- **Top bar:**
+  - patch name and save state (saved, unsaved, saving…, not saved), Save (Ctrl+S), Patches and States
+  - States shows the morph's progress while one runs
+  - New, Export and Import moved into the patch browser
+- **Patch browser** (side panel):
+  - New, Import… (.json or .zip), Export JSON, Export + audio
+  - description and tags for the open patch, and search (names, tags, descriptions, module types)
+  - per patch: open, rename, duplicate, json, zip, history (restore) and delete (confirm, then Undo)
+- **States panel:**
+  - *States & morph:* capture, recall, morph →, A/B, rename, duplicate, update, reorder, export and delete; the morph block with A, B, the position slider, play/stop, duration, curve, mode and a summary of what will change
+  - *Module:* module snapshots (with import/export and morph →), the parameter list with locks and selection, "⚄ Module", "⚄ Selected" and "skip in patch"
+  - *Randomise:* intensity, seed (blank = new each time; reuse the last seed), patch and modulation-only randomisation, modulation vary/add, and which modules take part
+- Notices can carry an action (used for Undo after a delete).

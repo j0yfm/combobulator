@@ -8,6 +8,18 @@ export function Notices() {
       {items.map((n) => (
         <div key={n.id} className={`notice ${n.kind}`}>
           <span>{n.text}</span>
+          {n.action && (
+            <button
+              type="button"
+              className="notice-action"
+              onClick={() => {
+                n.action!.run();
+                dismiss(n.id);
+              }}
+            >
+              {n.action.label}
+            </button>
+          )}
           <button type="button" className="icon" aria-label="Dismiss" onClick={() => dismiss(n.id)}>
             ×
           </button>

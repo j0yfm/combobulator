@@ -4,6 +4,21 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.7.0 — 2026-11-30 — Milestone 5: patches, snapshots, randomisation, morphing
+#### Added
+- **Patch library** in IndexedDB: any number of named patches with description, tags and revision; version history (20 per patch; Save always keeps one, autosave one every 10 minutes); restore an earlier version; stored patches from older formats are upgraded on open, with the original kept.
+- **Patch browser:** new, open, rename, duplicate, delete (with Undo), search, history, import (.field.json or .field.zip) and export (JSON, or a bundle with the audio files).
+- **Autosave:** 2 s after the last change (at least every 30 s while editing), slower while a morph runs, never when nothing changed; a copy is kept in localStorage if the tab closes before the write finishes. Save (Ctrl+S) bumps the revision.
+- **Patch bundles** (`.field.zip`): the patch plus its original audio files; importing on another machine restores the files under the same IDs. Deflated archives are read too.
+- **Snapshots:** module snapshots (parameters, settings, audio file, incoming modulation; export/import as files) and patch snapshots (the whole graph; export as a patch). Capture, recall, rename, duplicate, update, reorder, delete.
+- **Randomisation:** a strategy per module (Time, Band, Pitch, Comb, Play, Gain, Agitation, Control, Peak) that keeps constraints true and leaves levels alone; intensity; seeds (reproducible; last seed recorded); parameter locks; modules left out; randomise selected parameters; modulation randomisation (vary existing, add new valid connections).
+- **Morphing:** between the current state, patch snapshots and module snapshots; parameter-aware interpolation (geometric frequency and time, dB gain, stepped discrete values, gated levels that fade); structural changes switch once with a crossfade, never producing an invalid graph; slider, play/stop, duration, curve (linear, smooth, exponential), modes once / ping-pong / wander.
+- Patch schema 2 with migration from 0 and 1; snapshots validated on load (foreign or unknown data set aside, not dropped).
+- Example patch `m5-evolving-states`; 57 new tests (294 total); a 42-check browser script.
+
+#### Changed
+- New, Export and Import moved from the top bar into the patch browser. The pre-M5 session autosave is moved into the library on first start.
+
 ### 0.6.0 — 2026-11-30 — Milestone 4: Band, Pitch, Comb, Viz
 #### Added
 - **Band** (spectral processor): STFT 256–4096 with five windows and exact reconstruction; band selection (Freq, Width, In/Out gain, Softness), tilt, spectral gate (keep loud or quiet), blur, freeze, Hz shift and stretch (phase-locked), moving stripe mask (Stripes, Depth, Phase, Drift), phase diffusion, dry/wet (latency-aligned), output gain; live input/output spectrum with the applied gain curve; drag the display to move the band.

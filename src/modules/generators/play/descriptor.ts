@@ -8,6 +8,7 @@
  */
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { booleanParam, continuousParam, decibelParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizePlay } from '../../strategies/randomize.ts';
 
 export const PLAY_COMMANDS = ['play', 'pause', 'stop', 'restart', 'seek', 'scrub-start', 'scrub', 'scrub-end'] as const;
 
@@ -81,6 +82,7 @@ export const playDescriptor: ModuleDescriptor = {
     defaultReduction: 'fold',
     supportsSpread: false,
   },
+  randomize: randomizePlay,
   defaultConfig: () => ({}),
   sanitizeConfig: (c) => c,
   params: () => PARAMS,

@@ -17,8 +17,9 @@ import type { ModConnection } from '../../types/modulation.ts';
 import { sanitizeModConnection } from '../modulation/connection.ts';
 import { validateModConnection } from '../modulation/graph.ts';
 import type { AudioConnectionId, JsonObject, JsonValue, ModuleId } from '../../types/common.ts';
-import type { AudioConnection, AudioEndpoint, ModuleInstance, PatchGraph } from '../../types/graph.ts';
-import type { PatchDocument } from '../../types/patch.ts';
+import type { AudioConnection, AudioEndpoint, ModuleInstance, ModuleSnapshot, PatchGraph } from '../../types/graph.ts';
+import type { ModuleDescriptor } from '../../types/modules.ts';
+import type { AssetRef, PatchDocument, PatchSnapshot, RandomSettings } from '../../types/patch.ts';
 import { PATCH_FORMAT, PATCH_SCHEMA_VERSION } from '../../types/patch.ts';
 import type { DescriptorRegistry } from '../graph/registry.ts';
 import { layoutFor } from '../graph/registry.ts';
@@ -39,15 +40,166 @@ export interface ParseResult {
 const migrations: Record<number, (raw: JsonObject) => JsonObject> = {
   // 0 → 1: pre-release documents had no settings.autoRoute.
   0: (raw) => ({ ...raw, schemaVersion: 1, settings: { morphDurationMs: 2000, autoRoute: true, ...((raw['settings'] as JsonObject) ?? {}) } }),
+  // 1 → 2 (M5): metadata, randomisation constraints and seeds, morph curve and mode.
+  1: (raw) => {
+    const random = isObj(raw['random']) ? raw['random'] : {};
+    const settings = isObj(raw['settings']) ? raw['settings'] : {};
+    return {
+      ...raw,
+      schemaVersion: 2,
+      meta: { description: '', tags: [], revision: 0, ...(isObj(raw['meta']) ? raw['meta'] : {}) },
+      random: { lastSeed: null, intensity: 0.5, locked: {}, skipModules: [], modulation: { vary: true, add: 0 }, ...random },
+      settings: { morphCurve: 'smooth', morphMode: 'once', ...settings },
+    };
+  },
 };
+
+/** Schema versions this build can upgrade from (for tests and diagnostics). */
+export const MIGRATABLE_FROM = Object.keys(migrations).map(Number);
 
 export function serializePatch(doc: PatchDocument): string {
   return JSON.stringify(doc, null, 2);
 }
 
-const KNOWN_TOP = new Set(['format', 'schemaVersion', 'id', 'name', 'createdAt', 'modifiedAt', 'appVersion', 'audio', 'graph', 'snapshots', 'random', 'assets', 'settings', 'extra']);
+const KNOWN_TOP = new Set(['format', 'schemaVersion', 'id', 'name', 'createdAt', 'modifiedAt', 'appVersion', 'audio', 'graph', 'snapshots', 'meta', 'random', 'assets', 'settings', 'extra']);
 
 const isObj = (v: unknown): v is JsonObject => !!v && typeof v === 'object' && !Array.isArray(v);
+const oneOf = <T extends string>(v: unknown, options: readonly T[], d: T): T => (options.includes(v as T) ? (v as T) : d);
+
+/** Longest morph the format accepts (10 minutes). */
+export const MORPH_MAX_MS = 600_000;
+
+function parseMeta(raw: unknown): PatchDocument['meta'] {
+  const m = isObj(raw) ? raw : {};
+  return {
+    description: typeof m['description'] === 'string' ? m['description'] : '',
+    tags: Array.isArray(m['tags']) ? m['tags'].filter((t): t is string => typeof t === 'string').map((t) => t.trim()).filter(Boolean) : [],
+    revision: Math.max(0, Math.round(num(m['revision'], 0))),
+  };
+}
+
+function parseRandom(r: JsonObject, fallbackSeed: number): RandomSettings {
+  const locked: Record<string, string[]> = {};
+  if (isObj(r['locked'])) for (const [k, v] of Object.entries(r['locked'])) if (Array.isArray(v)) locked[k] = v.filter((x): x is string => typeof x === 'string');
+  const mod = isObj(r['modulation']) ? r['modulation'] : {};
+  return {
+    masterSeed: num(r['masterSeed'], fallbackSeed) >>> 0,
+    reproducible: r['reproducible'] !== false,
+    lastSeed: typeof r['lastSeed'] === 'number' && Number.isFinite(r['lastSeed']) ? r['lastSeed'] >>> 0 : null,
+    intensity: Math.max(0, Math.min(1, num(r['intensity'], 0.5))),
+    locked,
+    skipModules: Array.isArray(r['skipModules']) ? r['skipModules'].filter((x): x is string => typeof x === 'string') : [],
+    modulation: { vary: mod['vary'] !== false, add: Math.max(0, Math.min(1, num(mod['add'], 0))) },
+  };
+}
+
+function parseAssets(raw: unknown, warnings: string[]): AssetRef[] {
+  const out: AssetRef[] = [];
+  const seen = new Set<string>();
+  for (const a of Array.isArray(raw) ? raw : []) {
+    if (!isObj(a) || typeof a['id'] !== 'string' || seen.has(a['id'])) {
+      warnings.push('Skipped a malformed audio-file reference.');
+      continue;
+    }
+    seen.add(a['id']);
+    out.push({
+      id: a['id'] as AssetRef['id'],
+      fileName: str(a['fileName'], 'unknown'),
+      mimeType: str(a['mimeType'], 'application/octet-stream'),
+      byteSize: num(a['byteSize'], 0),
+      sampleRate: num(a['sampleRate'], 48000),
+      channels: num(a['channels'], 1),
+      frames: num(a['frames'], 0),
+      durationSec: num(a['durationSec'], 0),
+    });
+  }
+  return out;
+}
+
+/**
+ * Patch snapshots are validated like the main graph: unknown modules and
+ * invalid connections are set aside in the snapshot's `extra`, with a warning.
+ */
+function parseSnapshots(raw: unknown, registry: DescriptorRegistry, warnings: string[]): PatchSnapshot[] {
+  const out: PatchSnapshot[] = [];
+  const seen = new Set<string>();
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!isObj(s) || typeof s['id'] !== 'string' || seen.has(s['id']) || !isObj(s['graph'])) {
+      warnings.push('Skipped a malformed patch snapshot.');
+      continue;
+    }
+    seen.add(s['id']);
+    const name = str(s['name'], 'Snapshot');
+    const w: string[] = [];
+    const { graph, unsupported } = restoreGraph(s['graph'], registry, w);
+    warnings.push(...w.map((x) => `Snapshot "${name}": ${x}`));
+    const snap: PatchSnapshot = {
+      id: s['id'] as PatchSnapshot['id'],
+      name,
+      createdAt: num(s['createdAt'], 0),
+      channels: Math.max(1, Math.min(32, Math.round(num(s['channels'], 2)))),
+      graph,
+    };
+    const extra: JsonObject = isObj(s['extra']) ? { ...s['extra'] } : {};
+    if (unsupported.modules.length) extra['unsupportedModules'] = unsupported.modules;
+    if (unsupported.connections.length) extra['unsupportedConnections'] = unsupported.connections;
+    if (Object.keys(extra).length) snap.extra = extra;
+    out.push(snap);
+  }
+  return out;
+}
+
+/**
+ * Module snapshots: parameters are sanitised against the snapshot's own config
+ * (unknown ones are kept in `extra.unknownParams`); snapshots of another
+ * module type are set aside in the module's `extra.unsupportedSnapshots`.
+ */
+function parseModuleSnapshots(raw: unknown, desc: ModuleDescriptor, moduleName: string, warnings: string[], setAside: JsonValue[]): ModuleSnapshot[] {
+  const out: ModuleSnapshot[] = [];
+  const seen = new Set<string>();
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!isObj(s) || typeof s['id'] !== 'string' || seen.has(s['id']) || (s['moduleType'] !== undefined && s['moduleType'] !== desc.type)) {
+      warnings.push(`${moduleName}: set aside a snapshot that doesn't belong to this module type.`);
+      setAside.push(s);
+      continue;
+    }
+    seen.add(s['id']);
+    let config: JsonObject = isObj(s['config']) ? s['config'] : desc.defaultConfig();
+    let params: Record<string, number> = {};
+    if (isObj(s['params'])) for (const [k, v] of Object.entries(s['params'])) if (typeof v === 'number' && Number.isFinite(v)) params[k] = v;
+    let state: JsonValue | null = s['state'] ?? null;
+    const version = num(s['moduleVersion'], desc.version);
+    if (version < desc.version && desc.migrate) ({ config, params, state } = desc.migrate(version, { config, params, state }));
+    config = desc.sanitizeConfig(config);
+    const layout = layoutFor(desc, config);
+    const values: Record<string, number> = {};
+    const unknownParams: JsonObject = {};
+    for (const [k, v] of Object.entries(params)) {
+      const i = layout.indexOf[k];
+      const spec = i === undefined ? undefined : layout.specs[i];
+      if (!spec) unknownParams[k] = v;
+      else if (spec.serialization === 'value') values[k] = sanitizeValue(spec, v);
+    }
+    for (const sp of layout.specs) if (sp.serialization === 'value' && values[sp.id] === undefined) values[sp.id] = sp.default;
+    const snap: ModuleSnapshot = {
+      id: s['id'] as ModuleSnapshot['id'],
+      name: str(s['name'], 'Snapshot'),
+      createdAt: num(s['createdAt'], 0),
+      moduleType: desc.type,
+      moduleVersion: desc.version,
+      config,
+      params: values,
+      state,
+      modulation: (Array.isArray(s['modulation']) ? s['modulation'] : []).map(sanitizeModConnection).filter((c) => !!c.id && !!c.sourceId),
+    };
+    if (isObj(s['assets'])) snap.assets = s['assets'] as unknown as NonNullable<ModuleSnapshot['assets']>;
+    const ex: JsonObject = isObj(s['extra']) ? { ...s['extra'] } : {};
+    if (Object.keys(unknownParams).length) ex['unknownParams'] = unknownParams;
+    if (Object.keys(ex).length) snap.extra = ex;
+    out.push(snap);
+  }
+  return out;
+}
 const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
 
@@ -105,10 +257,16 @@ export function parsePatch(input: string | unknown, registry: DescriptorRegistry
       outputMap: (isObj(audioRaw['outputMap']) ? audioRaw['outputMap'] : DEFAULT_MAP) as PatchDocument['audio']['outputMap'],
     },
     graph,
-    snapshots: Array.isArray(obj['snapshots']) ? (obj['snapshots'] as unknown as PatchDocument['snapshots']) : [],
-    random: { masterSeed: num(randomRaw['masterSeed'], base.random.masterSeed) >>> 0, reproducible: randomRaw['reproducible'] !== false },
-    assets: Array.isArray(obj['assets']) ? (obj['assets'] as unknown as PatchDocument['assets']) : [],
-    settings: { morphDurationMs: num(settingsRaw['morphDurationMs'], 2000), autoRoute: settingsRaw['autoRoute'] !== false },
+    snapshots: parseSnapshots(obj['snapshots'], registry, warnings),
+    meta: parseMeta(obj['meta']),
+    random: parseRandom(randomRaw, base.random.masterSeed),
+    assets: parseAssets(obj['assets'], warnings),
+    settings: {
+      morphDurationMs: Math.max(0, Math.min(MORPH_MAX_MS, num(settingsRaw['morphDurationMs'], 4000))),
+      morphCurve: oneOf(settingsRaw['morphCurve'], ['linear', 'smooth', 'exponential'] as const, 'smooth'),
+      morphMode: oneOf(settingsRaw['morphMode'], ['once', 'pingpong', 'wander'] as const, 'once'),
+      autoRoute: settingsRaw['autoRoute'] !== false,
+    },
   };
   if (Object.keys(extra).length) doc.extra = extra;
   return { doc, warnings };
@@ -164,6 +322,7 @@ function restoreGraph(raw: JsonObject, registry: DescriptorRegistry, warnings: s
       if (spec.serialization === 'value') values[k] = clean;
     }
     for (const s of layout.specs) if (s.serialization === 'value' && values[s.id] === undefined) values[s.id] = s.default;
+    const setAsideSnaps: JsonValue[] = [];
 
     const inst: ModuleInstance = {
       id: id as ModuleId,
@@ -176,11 +335,12 @@ function restoreGraph(raw: JsonObject, registry: DescriptorRegistry, warnings: s
       collapsed: m['collapsed'] === true,
       state,
       assets: isObj(m['assets']) ? (m['assets'] as unknown as ModuleInstance['assets']) : {},
-      snapshots: Array.isArray(m['snapshots']) ? (m['snapshots'] as unknown as ModuleInstance['snapshots']) : [],
+      snapshots: parseModuleSnapshots(m['snapshots'], desc, str(m['name'], id), warnings, setAsideSnaps),
       seed: num(m['seed'], hashSeed(id)) >>> 0,
     };
     const ex: JsonObject = isObj(m['extra']) ? { ...m['extra'] } : {};
     if (Object.keys(unknownParams).length) ex['unknownParams'] = unknownParams;
+    if (setAsideSnaps.length) ex['unsupportedSnapshots'] = [...(Array.isArray(ex['unsupportedSnapshots']) ? ex['unsupportedSnapshots'] : []), ...setAsideSnaps];
     if (Object.keys(ex).length) inst.extra = ex;
     modules.push(inst);
   }

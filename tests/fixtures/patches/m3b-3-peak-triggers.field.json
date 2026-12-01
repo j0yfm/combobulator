@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 1,
-  "id": "patch_0f15a031",
+  "schemaVersion": 2,
+  "id": "patch_cdc5a597",
   "name": "M3B example 3: Peak triggers (audio, events, modulation)",
-  "createdAt": 1796083898583,
-  "modifiedAt": 1796083898584,
-  "appVersion": "0.5.0",
+  "createdAt": 1796096665527,
+  "modifiedAt": 1796096665529,
+  "appVersion": "0.7.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -22,7 +22,7 @@
   "graph": {
     "modules": [
       {
-        "id": "peak_60847e33",
+        "id": "peak_9594a9ca",
         "type": "peak",
         "version": 1,
         "name": "Pulse",
@@ -55,10 +55,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3455769633
+        "seed": 927538872
       },
       {
-        "id": "peak_9ad95134",
+        "id": "peak_4974ae3f",
         "type": "peak",
         "version": 1,
         "name": "Peak (audio)",
@@ -91,15 +91,15 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2866312201
+        "seed": 1387291518
       },
       {
-        "id": "peak_2c94fb75",
+        "id": "peak_3b7d0058",
         "type": "peak",
         "version": 1,
         "name": "Peak (events)",
         "config": {
-          "listen": "play_5d793e15",
+          "listen": "play_0e343318",
           "listenEvent": "loop-wrap"
         },
         "params": {
@@ -127,10 +127,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 4256300655
+        "seed": 3172085090
       },
       {
-        "id": "agitation_6e733ab1",
+        "id": "agitation_f85844ef",
         "type": "agitation",
         "version": 1,
         "name": "Trigger source",
@@ -152,10 +152,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 320014778
+        "seed": 1107624484
       },
       {
-        "id": "peak_2c166cac",
+        "id": "peak_3f53d929",
         "type": "peak",
         "version": 1,
         "name": "Peak (Trig in)",
@@ -188,10 +188,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3524359598
+        "seed": 1943129118
       },
       {
-        "id": "play_5d793e15",
+        "id": "play_0e343318",
         "type": "play",
         "version": 1,
         "name": "Play",
@@ -214,7 +214,7 @@
           "sample": null
         },
         "snapshots": [],
-        "seed": 3266822769
+        "seed": 3392928413
       },
       {
         "id": "gen-1",
@@ -358,7 +358,7 @@
         "seed": 3735707592
       },
       {
-        "id": "time_670b5941",
+        "id": "time_be7520a4",
         "type": "time",
         "version": 1,
         "name": "Time",
@@ -404,12 +404,12 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 677669219
+        "seed": 2950285621
       }
     ],
     "audio": [
       {
-        "id": "a:gen-1.out>peak_9ad95134.trig",
+        "id": "a:gen-1.out>peak_4974ae3f.trig",
         "from": {
           "kind": "module",
           "moduleId": "gen-1",
@@ -417,7 +417,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "peak_9ad95134",
+          "moduleId": "peak_4974ae3f",
           "port": "trig"
         },
         "gainDb": 0,
@@ -425,10 +425,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:play_5d793e15.out>gain-1.in",
+        "id": "chain:a:play_0e343318.out>gain-1.in",
         "from": {
           "kind": "module",
-          "moduleId": "play_5d793e15",
+          "moduleId": "play_0e343318",
           "port": "out"
         },
         "to": {
@@ -457,7 +457,7 @@
         "feedback": false
       },
       {
-        "id": "chain:a:gain-1.out>time_670b5941.in",
+        "id": "chain:a:gain-1.out>time_be7520a4.in",
         "from": {
           "kind": "module",
           "moduleId": "gain-1",
@@ -465,7 +465,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "time_670b5941",
+          "moduleId": "time_be7520a4",
           "port": "in"
         },
         "gainDb": 0,
@@ -473,10 +473,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:time_670b5941.out>engine-output",
+        "id": "chain:a:time_be7520a4.out>engine-output",
         "from": {
           "kind": "module",
-          "moduleId": "time_670b5941",
+          "moduleId": "time_be7520a4",
           "port": "out"
         },
         "to": {
@@ -489,8 +489,8 @@
     ],
     "modulation": [
       {
-        "id": "m:peak_60847e33>gen-1.gain",
-        "sourceId": "peak_60847e33",
+        "id": "m:peak_9594a9ca>gen-1.gain",
+        "sourceId": "peak_9594a9ca",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -510,16 +510,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2736366895,
+        "seed": 3623872696,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_9ad95134>time_670b5941.feedback",
-        "sourceId": "peak_9ad95134",
+        "id": "m:peak_4974ae3f>time_be7520a4.feedback",
+        "sourceId": "peak_4974ae3f",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_670b5941",
+          "moduleId": "time_be7520a4",
           "paramId": "feedback"
         },
         "enabled": true,
@@ -536,13 +536,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3346126537,
+        "seed": 3505082286,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_9ad95134>gen-1.component[0].freq",
-        "sourceId": "peak_9ad95134",
+        "id": "m:peak_4974ae3f>gen-1.component[0].freq",
+        "sourceId": "peak_4974ae3f",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -562,13 +562,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 585162541,
+        "seed": 3117634418,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_2c94fb75>gain-1.balance",
-        "sourceId": "peak_2c94fb75",
+        "id": "m:peak_3b7d0058>gain-1.balance",
+        "sourceId": "peak_3b7d0058",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -588,16 +588,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2786782895,
+        "seed": 2272987352,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_6e733ab1>peak_2c166cac.trigIn",
-        "sourceId": "agitation_6e733ab1",
+        "id": "m:agitation_f85844ef>peak_3f53d929.trigIn",
+        "sourceId": "agitation_f85844ef",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "peak_2c166cac",
+          "moduleId": "peak_3f53d929",
           "paramId": "trigIn"
         },
         "enabled": true,
@@ -614,16 +614,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1562426431,
+        "seed": 2424673133,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_2c166cac>time_670b5941.time",
-        "sourceId": "peak_2c166cac",
+        "id": "m:peak_3f53d929>time_be7520a4.time",
+        "sourceId": "peak_3f53d929",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_670b5941",
+          "moduleId": "time_be7520a4",
           "paramId": "time"
         },
         "enabled": true,
@@ -640,20 +640,35 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3577452630,
+        "seed": 1777191840,
         "phase": 0,
         "rateScale": 1
       }
     ]
   },
   "snapshots": [],
+  "meta": {
+    "description": "",
+    "tags": [],
+    "revision": 0
+  },
   "random": {
-    "masterSeed": 1693135179,
-    "reproducible": true
+    "masterSeed": 1331010419,
+    "reproducible": true,
+    "lastSeed": null,
+    "intensity": 0.5,
+    "locked": {},
+    "skipModules": [],
+    "modulation": {
+      "vary": true,
+      "add": 0
+    }
   },
   "assets": [],
   "settings": {
-    "morphDurationMs": 2000,
+    "morphDurationMs": 4000,
+    "morphCurve": "smooth",
+    "morphMode": "once",
     "autoRoute": true
   }
 }

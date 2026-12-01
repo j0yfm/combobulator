@@ -12,6 +12,7 @@ import type { JsonObject } from '../../../types/common.ts';
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import type { ParamSpec } from '../../../types/parameters.ts';
 import { booleanParam, continuousParam, decibelParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
+import { randomizeTime } from '../../strategies/randomize.ts';
 
 export const TIME_GLOBALS = ['time', 'feedback', 'lowcut', 'hicut', 'drive', 'diffuse', 'cross', 'mode', 'glide', 'mix', 'gain'] as const;
 export const TIME_TAP_PARAMS = ['on', 'ratio', 'level', 'pos', 'send'] as const;
@@ -80,6 +81,8 @@ export const timeDescriptor: ModuleDescriptor = {
     defaultReduction: 'fold',
     supportsSpread: true,
   },
+  morphGates: (config) => Array.from({ length: tapCount(config) }, (_, k) => ({ gate: tapParamId(k, 'on'), level: tapParamId(k, 'level') })),
+  randomize: randomizeTime,
   defaultConfig: () => ({ taps: TIME_DEFAULT_TAPS, maxSeconds: 10 }),
   sanitizeConfig: (c) => ({ ...c, taps: tapCount(c), maxSeconds: maxSeconds(c) }),
   params: (config) => {

@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 1,
-  "id": "patch_020f2c4c",
+  "schemaVersion": 2,
+  "id": "patch_c8ad9fa8",
   "name": "M3B example 2: Macro (one Control, six kinds of destination)",
-  "createdAt": 1796083898582,
-  "modifiedAt": 1796083898583,
-  "appVersion": "0.5.0",
+  "createdAt": 1796096665526,
+  "modifiedAt": 1796096665527,
+  "appVersion": "0.7.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -22,7 +22,7 @@
   "graph": {
     "modules": [
       {
-        "id": "control_a30adbe4",
+        "id": "control_a389f4ea",
         "type": "control",
         "version": 1,
         "name": "Macro",
@@ -42,10 +42,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2165015762
+        "seed": 1578830527
       },
       {
-        "id": "agitation_4e1598b9",
+        "id": "agitation_38a2cfe1",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -67,7 +67,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 4273191186
+        "seed": 3252511098
       },
       {
         "id": "gen-1",
@@ -171,7 +171,7 @@
         "seed": 1375190619
       },
       {
-        "id": "play_c8cb8c27",
+        "id": "play_94aa091e",
         "type": "play",
         "version": 1,
         "name": "Play",
@@ -194,7 +194,7 @@
           "sample": null
         },
         "snapshots": [],
-        "seed": 2213795095
+        "seed": 1149700051
       },
       {
         "id": "gain-1",
@@ -237,7 +237,7 @@
         "seed": 3735707592
       },
       {
-        "id": "time_802cdff5",
+        "id": "time_031d6a75",
         "type": "time",
         "version": 1,
         "name": "Time",
@@ -283,7 +283,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3325632398
+        "seed": 1043082365
       }
     ],
     "audio": [
@@ -304,10 +304,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:play_c8cb8c27.out>gain-1.in",
+        "id": "chain:a:play_94aa091e.out>gain-1.in",
         "from": {
           "kind": "module",
-          "moduleId": "play_c8cb8c27",
+          "moduleId": "play_94aa091e",
           "port": "out"
         },
         "to": {
@@ -320,7 +320,7 @@
         "feedback": false
       },
       {
-        "id": "chain:a:gain-1.out>time_802cdff5.in",
+        "id": "chain:a:gain-1.out>time_031d6a75.in",
         "from": {
           "kind": "module",
           "moduleId": "gain-1",
@@ -328,7 +328,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "time_802cdff5",
+          "moduleId": "time_031d6a75",
           "port": "in"
         },
         "gainDb": 0,
@@ -336,10 +336,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:time_802cdff5.out>engine-output",
+        "id": "chain:a:time_031d6a75.out>engine-output",
         "from": {
           "kind": "module",
-          "moduleId": "time_802cdff5",
+          "moduleId": "time_031d6a75",
           "port": "out"
         },
         "to": {
@@ -352,8 +352,8 @@
     ],
     "modulation": [
       {
-        "id": "m:control_a30adbe4>gen-1.component[0].freq",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>gen-1.component[0].freq",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -373,13 +373,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1837070648,
+        "seed": 4063935045,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_a30adbe4>gen-1.component[0].amp",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>gen-1.component[0].amp",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -399,16 +399,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2952398280,
+        "seed": 2973324211,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_a30adbe4>time_802cdff5.time",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>time_031d6a75.time",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_802cdff5",
+          "moduleId": "time_031d6a75",
           "paramId": "time"
         },
         "enabled": true,
@@ -425,16 +425,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 952676784,
+        "seed": 1470786048,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_a30adbe4>time_802cdff5.hicut",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>time_031d6a75.hicut",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_802cdff5",
+          "moduleId": "time_031d6a75",
           "paramId": "hicut"
         },
         "enabled": true,
@@ -452,16 +452,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1574774886,
+        "seed": 1357110710,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_a30adbe4>agitation_4e1598b9.rate",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>agitation_38a2cfe1.rate",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "agitation_4e1598b9",
+          "moduleId": "agitation_38a2cfe1",
           "paramId": "rate"
         },
         "enabled": true,
@@ -478,16 +478,16 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 652621525,
+        "seed": 2959997006,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_a30adbe4>play_c8cb8c27.speed",
-        "sourceId": "control_a30adbe4",
+        "id": "m:control_a389f4ea>play_94aa091e.speed",
+        "sourceId": "control_a389f4ea",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "play_c8cb8c27",
+          "moduleId": "play_94aa091e",
           "paramId": "speed"
         },
         "enabled": true,
@@ -505,13 +505,13 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 4009194733,
+        "seed": 3011056882,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_4e1598b9>gen-1.component[0].freq",
-        "sourceId": "agitation_4e1598b9",
+        "id": "m:agitation_38a2cfe1>gen-1.component[0].freq",
+        "sourceId": "agitation_38a2cfe1",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -531,20 +531,35 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3284863376,
+        "seed": 4101231976,
         "phase": 0,
         "rateScale": 1
       }
     ]
   },
   "snapshots": [],
+  "meta": {
+    "description": "",
+    "tags": [],
+    "revision": 0
+  },
   "random": {
-    "masterSeed": 2030582456,
-    "reproducible": true
+    "masterSeed": 4088105026,
+    "reproducible": true,
+    "lastSeed": null,
+    "intensity": 0.5,
+    "locked": {},
+    "skipModules": [],
+    "modulation": {
+      "vary": true,
+      "add": 0
+    }
   },
   "assets": [],
   "settings": {
-    "morphDurationMs": 2000,
+    "morphDurationMs": 4000,
+    "morphCurve": "smooth",
+    "morphMode": "once",
     "autoRoute": true
   }
 }

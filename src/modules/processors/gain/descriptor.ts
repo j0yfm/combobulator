@@ -14,6 +14,7 @@ import type { JsonObject } from '../../../types/common.ts';
 import type { ModuleDescriptor } from '../../../types/modules.ts';
 import type { ParamSpec } from '../../../types/parameters.ts';
 import { booleanParam, continuousParam, decibelParam, integerParam } from '../../../core/parameters/spec.ts';
+import { randomizeGain } from '../../strategies/randomize.ts';
 
 export const GAIN_GLOBALS = ['input', 'gain', 'balance', 'width', 'rotate', 'invert', 'mix'] as const;
 export const GAIN_LANE_PARAMS = ['trim', 'mute'] as const;
@@ -66,6 +67,8 @@ export const gainDescriptor: ModuleDescriptor = {
     defaultReduction: 'fold',
     supportsSpread: false,
   },
+  morphGates: (config) => Array.from({ length: laneControls(config) }, (_, l) => ({ gate: laneParamId(l, 'mute'), level: laneParamId(l, 'trim'), open: 0 })),
+  randomize: randomizeGain,
   defaultConfig: () => ({ laneControls: GAIN_DEFAULT_LANE_CONTROLS }),
   sanitizeConfig: (c) => ({ ...c, laneControls: laneControls(c) }),
   params: (config) => {

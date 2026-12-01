@@ -60,8 +60,8 @@ export class EngineSync {
     this.#unsubscribe();
   }
 
-  #sendGraph(graph: PatchGraph): void {
-    const r = this.#engine.setGraph(graph);
+  #sendGraph(graph: PatchGraph, fadeMs?: number): void {
+    const r = fadeMs !== undefined ? this.#engine.setGraph(graph, fadeMs) : this.#engine.setGraph(graph);
     this.stats.graph++;
     if (!r.ok) this.#onError(r.error);
   }
@@ -80,7 +80,7 @@ export class EngineSync {
       this.stats.channels++;
     }
     if (structural) {
-      this.#sendGraph(next.graph);
+      this.#sendGraph(next.graph, this.#store.hint?.graphFadeMs);
       return;
     }
     // Same structure: changed modulation settings, then changed values and bypass flags.

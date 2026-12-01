@@ -27,11 +27,42 @@ export type StoreName =
   | 'recordingChunks'
   | 'prefs';
 
-export interface PatchRecord {
+/** What the patch browser lists, kept next to the stored JSON so listing never parses patches. */
+export interface PatchSummary {
   id: PatchId;
   name: string;
+  createdAt: number;
   modifiedAt: number;
-  document: PatchDocument;
+  /** When it was last written to storage (autosave or save). */
+  savedAt: number;
+  schemaVersion: number;
+  revision: number;
+  description: string;
+  tags: string[];
+  modules: string[];
+  channels: number;
+  snapshots: number;
+  assets: number;
+}
+
+export interface PatchRecord {
+  id: PatchId;
+  summary: PatchSummary;
+  /** The patch as serialised JSON text: the same parser and migrations apply as for imported files. */
+  json: string;
+}
+
+export type HistoryReason = 'save' | 'autosave' | 'pre-migration' | 'before-restore' | 'import' | 'deleted';
+
+/** patchHistory value; key [patchId, savedAt]. */
+export interface PatchHistoryEntry {
+  patchId: PatchId;
+  savedAt: number;
+  reason: HistoryReason;
+  name: string;
+  revision: number;
+  schemaVersion: number;
+  json: string;
 }
 
 export interface AssetRecord {
@@ -55,13 +86,20 @@ export interface RecordingRecord {
 
 export type WavFormat = 'pcm16' | 'pcm24' | 'float32';
 
+export interface LoadedPatch {
+  doc: PatchDocument;
+  warnings: string[];
+  /** Set when the stored copy was written by an older schema (a backup of it is kept in history). */
+  migratedFrom?: number;
+}
+
 export interface PatchRepository {
-  list(): Promise<Array<Pick<PatchRecord, 'id' | 'name' | 'modifiedAt'>>>;
-  load(id: PatchId): Promise<PatchDocument | null>;
-  save(doc: PatchDocument, opts?: { backup: boolean }): Promise<void>;
-  delete(id: PatchId): Promise<void>;
-  history(id: PatchId): Promise<Array<{ savedAt: number }>>;
-  restore(id: PatchId, savedAt: number): Promise<PatchDocument | null>;
+  list(): Promise<PatchSummary[]>;
+  load(id: PatchId): Promise<LoadedPatch | null>;
+  save(doc: PatchDocument, opts?: { backup?: HistoryReason }): Promise<PatchSummary>;
+  delete(id: PatchId): Promise<PatchRecord | null>;
+  history(id: PatchId): Promise<Array<Omit<PatchHistoryEntry, 'json'>>>;
+  restore(id: PatchId, savedAt: number): Promise<LoadedPatch | null>;
 }
 
 export interface AssetRepository {
