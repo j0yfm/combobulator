@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
   "schemaVersion": 3,
-  "id": "patch_e9b21bc7",
+  "id": "patch_8677e8ee",
   "name": "M3B example 1: Agitation field (seeded, six independent destinations)",
-  "createdAt": 1796104672461,
-  "modifiedAt": 1796104672462,
-  "appVersion": "0.8.0",
+  "createdAt": 1796144160263,
+  "modifiedAt": 1796144160263,
+  "appVersion": "0.9.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -24,7 +24,7 @@
   "graph": {
     "modules": [
       {
-        "id": "agitation_544fbabe",
+        "id": "agitation_0388f2fc",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -46,7 +46,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2997841345
+        "seed": 1295533636
       },
       {
         "id": "gen-1",
@@ -224,8 +224,8 @@
     ],
     "modulation": [
       {
-        "id": "m:agitation_544fbabe>gen-1.component[0].freq",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gen-1.component[0].freq",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -246,13 +246,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 2678230371,
+        "seed": 48860714,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_544fbabe>gen-1.component[1].ratio",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gen-1.component[1].ratio",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -273,13 +273,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 2281573897,
+        "seed": 284484826,
         "phase": 0,
         "rateScale": 0.5
       },
       {
-        "id": "m:agitation_544fbabe>gen-1.component[2].amp",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gen-1.component[2].amp",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -300,13 +300,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 2742648255,
+        "seed": 678595068,
         "phase": 0.5,
         "rateScale": 2
       },
       {
-        "id": "m:agitation_544fbabe>gen-1.spread",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gen-1.spread",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -327,13 +327,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 3885172681,
+        "seed": 963169890,
         "phase": 0,
         "rateScale": 0.25
       },
       {
-        "id": "m:agitation_544fbabe>gain-1.balance",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gain-1.balance",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -354,13 +354,13 @@
         "smoothingMs": 80,
         "perChannel": false,
         "lanes": null,
-        "seed": 1474410415,
+        "seed": 447286628,
         "phase": 0,
         "rateScale": 1.5
       },
       {
-        "id": "m:agitation_544fbabe>gain-1.gain",
-        "sourceId": "agitation_544fbabe",
+        "id": "m:agitation_0388f2fc>gain-1.gain",
+        "sourceId": "agitation_0388f2fc",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -381,7 +381,7 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 2075580466,
+        "seed": 3447559811,
         "phase": 0,
         "rateScale": 1
       }
@@ -394,7 +394,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 2963419893,
+    "masterSeed": 2943609277,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

@@ -116,6 +116,8 @@ Automated equivalent: `npm run test:e2e` (tests/e2e/engine.spec.ts).
 
 | 2026-12-01 | M6 | 170 ✅ | 156 ✅ | 31/31 M6 + all earlier suites ✅ (sandbox Chromium) | New `runtime/multichannel` (24): bus widths 1, 2, 4, 6, 8, 16, 32 with every channel discrete and addressable; expansion (duplicate, ring placement of a stereo pair); equal-power distribution; modulated rotation without clicks; folding 8 → 2 inside the graph (per-channel levels within 0.5 dB); output map fold and matrix; output count switch; per-channel gain (Gen), processing (Pitch shift, Comb tuning), live offset changes; channel-scoped modulation; independent per-channel instances (decorrelated, reproducible); scope on non-per-channel parameters; width transitions while playing; serialisation, migration, set-aside data; restoration renders identically; example patch. New `unit/multichannel` (6): placement power for every layout and width, map descriptions and unrouted detection, labels and colours, patterns, commands, snapshots/morph of offsets, engine sync. `unit/engine` +2: outputs follow the bus or the patch without rebuilding, stereo device cap. Browser: Chromium limits measured; the real worklet rendered at 1–32 channels offline. Bugs found: patch channel maps were never sent to the engine; per-channel modulation flags were written into an array that was being replaced (fixed: index after allocating). |
 
+| 2026-12-01 | M7 | 198 ✅ | 161 ✅ | 28/28 M7 + all earlier suites ✅ (sandbox Chromium) | New `unit/recording` (28): WAV 16/24/32f × 1, 2, 6, 16 channels (header, layout, round trip); independent readers (Python `wave`, scipy, ffprobe); clipping, NaN, dither (deterministic, ~0.41 LSB), 4 GiB limit; resampling (exact length, ≈ −110 dB, chunk-size independent, no aliasing); streamed export equals one-shot; rate conversion, channel selection, padding; chunk storage, delete, recovery; recorder start (auto-starts audio), stop, duration, peaks, exact stored audio, buffers returned; pause; sources and labels; quota failure keeps what was stored; rename/notes/tags/delete; re-import as float WAV once; 1 h simulated recording and 1 h export with flat memory. New `runtime/recording` (5): recorded output bit-identical to what was heard through parameter and structural edits; bus and module sources; pause and stop; pool exhaustion counts dropped frames; recording doesn't change the sound. Bugs found: an older recordings-list refresh could finish after a newer one and show a stale list (fixed: latest wins); the live recording's row showed stale numbers (now 'recording…'). |
+
 ## 8. What the M1A tests cover
 
 | Requested area | Where |
@@ -301,3 +303,25 @@ Open the site (Ctrl+F5 after a deploy), keep the volume low, press Start.
 4. Open a modulation connection (the Drift → Band ◎): channel chips and "independent per channel"; untick some channels.
 5. Change the bus width while playing (2 → 16 → 1): the sound continues without clicks.
 6. Load an older stereo patch: it opens and sounds as before.
+
+## 16. Milestone 7: coverage and test procedure
+
+| Requested test | Where (`unit/recording`, `runtime/recording`, browser `e2e-m7`) |
+|---|---|
+| Recording initialisation, recording, stop | recorder start/stop (unit); capture bit-exact through edits (runtime); ● Rec in the browser |
+| Recording duration, pause | duration from frames; pause excludes frames (unit, runtime, browser: 4.2 s with 1.5 s paused) |
+| WAV export, 16-bit, 24-bit, 32-bit float | header and samples for each format and width; independent readers; browser exports validated by scipy, ffprobe and Chromium |
+| Multichannel export | 6 and 16 channels (unit); 8-channel bus recording → extensible WAV (browser) |
+| Long-duration recording, memory | simulated 1 h recording and 1 h export (unit); 40 s real-time recording with heap measured (browser) |
+| Re-import | toAsset (float WAV, once); → Play in the browser loads the recording into a Play module |
+| Recording management | rename, notes, tags, delete (unit, browser); recovery after reload (unit, browser) |
+| Audio files | import, missing-file warning, relink, list (browser); relink command (unit, via snapshots and bindings) |
+
+### Manual test procedure (M7)
+1. Press **● Rec** (or Shift+R) with the audio stopped: the audio starts and the red indicator counts. Change parameters, add a module, drag modulation; pause for a few seconds, resume, stop.
+2. Open **Audio › Recordings**: the recording is there with its duration (without the pause), peaks and source. Download it as 16-bit, 24-bit and 32-bit float; open the files in your DAW or audio editor and check channel count, rate and length. Try 96 kHz.
+3. Set the bus to 8 channels, choose *record: bus*, record a few seconds, export 32-bit float: an 8-channel file.
+4. Press **→ Play** on a recording: a Play module appears (or the first one is used) with the recording loaded. Process it.
+5. **Audio files:** import a file, rename one, download an original. Import a patch whose file isn't on this machine (or delete the file): it's listed as missing with what uses it. **relink…** to another file.
+6. Start a recording and close the tab after ~10 s. Reopen: the recording is marked *recovered* and exports normally.
+7. Record for a long time (an hour, if you can) and check the storage estimate in the panel; report any dropped frames.

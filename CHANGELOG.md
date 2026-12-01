@@ -4,6 +4,16 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.9.0 — 2026-12-01 — Milestone 7: recording and WAV export
+#### Added
+- **Recording:** ● Rec in the top bar (Shift+R) starts recording at once, starting the audio if needed; pause, resume, stop; live time, per-channel peaks and warnings. Record the output as heard, the whole bus (every channel, before the output map) or any single module. Recording keeps running while you edit modules, modulation and the graph.
+- **Capture on the audio thread** with a transferred buffer pool: no allocation while capturing, no effect on what is heard (bit-exact), lost frames counted rather than hidden.
+- **Chunked storage:** recordings go to the browser's storage every ~2 s as 32-bit float, so length is limited by storage, not memory; a recording interrupted by closing the page is recovered on the next visit.
+- **WAV export:** 16-bit PCM (optional TPDF dither), 24-bit PCM, 32-bit float; recorded rate or 44.1 / 48 / 88.2 / 96 kHz (high-quality resampling); every channel (multichannel files use WAVE_FORMAT_EXTENSIBLE with no speaker mask). Download, or "Save as…" straight to disk in Chrome/Edge.
+- **Recording management:** rename, notes, tags, listen, download, delete; **→ Play** loads a recording into a Play module in one click.
+- **Audio files:** import local files, see what uses each file, rename, download the original, delete, remove unused files; missing files are listed with what uses them and can be relinked.
+- 33 new tests (359 total) including WAV validation with Python's wave module, scipy and ffprobe, and a simulated one-hour recording; a 28-check browser script.
+
 ### 0.8.0 — 2026-12-01 — Milestone 6: configurable discrete multichannel
 #### Added
 - **Channels panel:** bus width (mono, stereo, quad, 6, 8, 16, 24, 32 or any 1–32), hardware outputs (auto or a number), bus → outputs and input → bus maps (rules with a plain-language summary, or an editable matrix; channels that reach nothing are named), channel labels and colours, live output activity.

@@ -22,7 +22,7 @@ import type { AssetRecord } from '../types/storage.ts';
 import type { AudioEngine, DecodedAudio } from '../audio/engine/AudioEngine.ts';
 import { decodeAiff, isAiff, wavSampleRate } from '../audio/io/aiff.ts';
 import { computePeaks, type Peaks } from '../core/assets/peaks.ts';
-import { idbGet, idbPut } from '../storage/idb.ts';
+import { idbDelete, idbGet, idbKeys, idbPut } from '../storage/idb.ts';
 
 export type AssetState = 'loading' | 'ready' | 'missing' | 'error';
 
@@ -135,6 +135,36 @@ export class AssetManager {
     const rec = await idbGet<AssetRecord>('assets', id);
     if (!rec) return null;
     return { bytes: new Uint8Array(await rec.blob.arrayBuffer()), mimeType: rec.ref.mimeType };
+  }
+
+  /** Every audio file stored in this browser (newest first). */
+  async list(): Promise<Array<{ ref: AssetRef; importedAt: number; bytes: number }>> {
+    const keys = await idbKeys('assets');
+    const out: Array<{ ref: AssetRef; importedAt: number; bytes: number }> = [];
+    for (const k of keys) {
+      const rec = await idbGet<AssetRecord>('assets', k as string);
+      if (rec) out.push({ ref: rec.ref, importedAt: rec.importedAt, bytes: rec.blob.size });
+    }
+    return out.sort((a, b) => b.importedAt - a.importedAt);
+  }
+
+  /** Change the stored file's display name (patches keep their own name in their references). */
+  async renameStored(id: string, fileName: string): Promise<void> {
+    const rec = await idbGet<AssetRecord>('assets', id);
+    if (!rec) return;
+    await idbPut('assets', { ...rec, ref: { ...rec.ref, fileName: fileName.trim().slice(0, 200) || rec.ref.fileName } }, id);
+    this.#emit();
+  }
+
+  /** Delete a stored file (patches that use it will show it as missing). */
+  async remove(id: string): Promise<void> {
+    await idbDelete('assets', id);
+    await idbDelete('assetPeaks', id);
+    this.#set(id, { state: 'missing' });
+  }
+
+  #emit(): void {
+    for (const l of this.#listeners) l();
   }
 
   async isStored(id: string): Promise<boolean> {

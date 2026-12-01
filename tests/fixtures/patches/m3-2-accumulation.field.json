@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
   "schemaVersion": 3,
-  "id": "patch_40d0a9ad",
+  "id": "patch_acf7fbfd",
   "name": "M3 test 2: accumulation (three modulators, one parameter)",
-  "createdAt": 1796104672457,
-  "modifiedAt": 1796104672459,
-  "appVersion": "0.8.0",
+  "createdAt": 1796144160261,
+  "modifiedAt": 1796144160262,
+  "appVersion": "0.9.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -24,7 +24,7 @@
   "graph": {
     "modules": [
       {
-        "id": "control_3dd7bbcd",
+        "id": "control_b184877d",
         "type": "control",
         "version": 1,
         "name": "Control A",
@@ -44,10 +44,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2146166106
+        "seed": 1353146378
       },
       {
-        "id": "control_430b9c39",
+        "id": "control_de1fa798",
         "type": "control",
         "version": 1,
         "name": "Control B",
@@ -67,10 +67,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3219654164
+        "seed": 2742034908
       },
       {
-        "id": "agitation_692fda55",
+        "id": "agitation_f4827c58",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -92,7 +92,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1934390834
+        "seed": 2297187267
       },
       {
         "id": "gen-1",
@@ -270,8 +270,8 @@
     ],
     "modulation": [
       {
-        "id": "m:control_3dd7bbcd>gen-1.component[0].freq",
-        "sourceId": "control_3dd7bbcd",
+        "id": "m:control_b184877d>gen-1.component[0].freq",
+        "sourceId": "control_b184877d",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -292,13 +292,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 3919413740,
+        "seed": 587305800,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:control_430b9c39>gen-1.component[0].freq",
-        "sourceId": "control_430b9c39",
+        "id": "m:control_de1fa798>gen-1.component[0].freq",
+        "sourceId": "control_de1fa798",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -319,13 +319,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 424482914,
+        "seed": 4036202534,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_692fda55>gen-1.component[0].freq",
-        "sourceId": "agitation_692fda55",
+        "id": "m:agitation_f4827c58>gen-1.component[0].freq",
+        "sourceId": "agitation_f4827c58",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -346,7 +346,7 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 314998624,
+        "seed": 3907900353,
         "phase": 0,
         "rateScale": 1
       }
@@ -359,7 +359,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 3743698693,
+    "masterSeed": 1923285899,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

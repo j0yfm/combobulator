@@ -14,10 +14,13 @@ import { requestPersistence } from '../storage/session.ts';
 import { idbBackend } from '../storage/idb.ts';
 import { PatchLibrary } from '../storage/library.ts';
 import { LibraryController } from './library.ts';
+import { RecorderController } from './recorder.ts';
+import { RecordingLibrary } from '../storage/recordings.ts';
 import { MorphController } from './morph.ts';
 import { notify } from '../ui/notices.ts';
 import { TopBar, type SidePanel } from '../ui/panels/TopBar.tsx';
 import { ChannelsPanel } from '../ui/panels/ChannelsPanel.tsx';
+import { AudioPanel } from '../ui/panels/AudioPanel.tsx';
 import { Workspace } from '../ui/workspace/Workspace.tsx';
 import { EnginePanel } from '../ui/panels/EnginePanel.tsx';
 import { HelpPanel } from '../ui/panels/HelpPanel.tsx';
@@ -39,13 +42,30 @@ const rescueStore = {
 };
 export const library = new LibraryController(store, new PatchLibrary(idbBackend, descriptorRegistry), idbBackend, descriptorRegistry, notify, { assets, rescue: rescueStore });
 export const morph = new MorphController(store, descriptorRegistry, notify);
+export const recorder = new RecorderController(
+  engine,
+  new RecordingLibrary(idbBackend),
+  {
+    patch: () => {
+      const d = store.getDoc();
+      return { id: d.id, name: d.name, channels: d.audio.channels, moduleName: (id: string) => d.graph.modules.find((m) => m.id === id)?.name };
+    },
+    importAudio: (bytes, name) => assets.importBytes(bytes, name, 'audio/wav'),
+    isAssetStored: (id) => assets.isStored(id),
+    freeBytes: async () => {
+      const e = await navigator.storage?.estimate?.();
+      return e && typeof e.quota === 'number' && typeof e.usage === 'number' ? Math.max(0, e.quota - e.usage) : null;
+    },
+  },
+  notify,
+);
 
 // Debug and smoke-test handles (read-mostly).
 // Keep every audio file the patch references loaded in the engine (re-decoded from IndexedDB when needed).
 assets.sync(store.getDoc());
 store.subscribe(() => assets.sync(store.getDoc()));
 
-Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync, __atelierAssets: assets, __atelierLibrary: library, __atelierMorph: morph });
+Object.assign(globalThis as object, { __atelierStore: store, __atelierActions: actions, __atelierSync: sync, __atelierAssets: assets, __atelierLibrary: library, __atelierMorph: morph, __atelierRecorder: recorder });
 
 export function App() {
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -56,6 +76,7 @@ export function App() {
   // Open the library (restores the patch used last time), then autosave every change.
   useEffect(() => {
     void library.init();
+    void recorder.init();
     void requestPersistence();
     const flush = () => {
       library.rescue();
@@ -82,6 +103,14 @@ export function App() {
       const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
       if (typing) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (!mod && e.shiftKey && e.key.toLowerCase() === 'r') {
+        // Shift+R: start or stop recording.
+        e.preventDefault();
+        const rs = recorder.getStatus().state;
+        if (rs === 'idle') void recorder.start();
+        else if (rs === 'recording' || rs === 'paused') void recorder.stop();
+        return;
+      }
       if (mod && e.key.toLowerCase() === 's') {
         e.preventDefault();
         void library.save();
@@ -112,6 +141,7 @@ export function App() {
         onToggleHelp={() => setHelpOpen((o) => !o)}
         library={library}
         morph={morph}
+        recorder={recorder}
         panel={panel}
         onPanel={(p) => setPanel((cur) => (cur === p ? null : p))}
       />
@@ -122,6 +152,7 @@ export function App() {
         </ErrorBoundary>
       </main>
       {panel === 'patches' && <PatchBrowser doc={snap.doc} library={library} actions={actions} onClose={() => setPanel(null)} />}
+      {panel === 'audio' && <AudioPanel doc={snap.doc} recorder={recorder} assets={assets} library={library} actions={actions} onClose={() => setPanel(null)} />}
       {panel === 'channels' && <ChannelsPanel doc={snap.doc} engine={engine} actions={actions} onClose={() => setPanel(null)} />}
       {panel === 'states' && <StatesPanel doc={snap.doc} registry={descriptorRegistry} actions={actions} morph={morph} library={library} onClose={() => setPanel(null)} />}
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}

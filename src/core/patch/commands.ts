@@ -335,3 +335,38 @@ export function setLaneOffsets(doc: PatchDocument, registry: DescriptorRegistry,
   const next: ModuleInstance = Object.keys(lanes).length ? { ...rest, lanes } : rest;
   return { ...doc, graph: { ...doc.graph, modules: doc.graph.modules.map((x) => (x.id === moduleId ? next : x)) }, modifiedAt: Date.now() };
 }
+
+/* ------------------------------ M7: audio files ------------------------------ */
+
+/** Replace every reference to `oldId` (modules, module snapshots, patch snapshots, the asset list) with `ref`. */
+export function relinkAsset(doc: PatchDocument, oldId: string, ref: AssetRef): PatchDocument {
+  const swapBindings = <T extends Record<string, { assetId: string; fileName: string } | null> | undefined>(a: T): T => {
+    if (!a) return a;
+    let hit = false;
+    const out: Record<string, { assetId: AssetRef['id']; fileName: string } | null> = {};
+    for (const [k, v] of Object.entries(a)) {
+      if (v && v.assetId === oldId) {
+        hit = true;
+        out[k] = { assetId: ref.id, fileName: ref.fileName };
+      } else out[k] = v as never;
+    }
+    return (hit ? out : a) as T;
+  };
+  const fixModules = (mods: PatchDocument['graph']['modules']) =>
+    mods.map((m) => {
+      const assets = swapBindings(m.assets);
+      const snapshots = m.snapshots.map((s) => (s.assets ? { ...s, assets: swapBindings(s.assets) } : s));
+      return assets === m.assets && snapshots.every((s, i) => s === m.snapshots[i]) ? m : { ...m, assets, snapshots };
+    });
+  const graph = { ...doc.graph, modules: fixModules(doc.graph.modules) };
+  const snapshots = doc.snapshots.map((s) => ({ ...s, graph: { ...s.graph, modules: fixModules(s.graph.modules) } }));
+  const assets = [...doc.assets.filter((a) => a.id !== oldId && a.id !== ref.id), ref];
+  return { ...doc, graph, snapshots, assets, modifiedAt: Date.now() };
+}
+
+/** Rename an audio file as the patch shows it (the reference and every binding to it). */
+export function renameAssetRef(doc: PatchDocument, id: string, fileName: string): PatchDocument {
+  const ref = doc.assets.find((a) => a.id === id);
+  if (!ref) return doc;
+  return relinkAsset(doc, id, { ...ref, fileName: fileName.trim().slice(0, 200) || ref.fileName });
+}

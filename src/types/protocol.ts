@@ -62,7 +62,14 @@ export type EngineCommand =
   | { type: 'telemetry/subscribe'; streams: TelemetrySubscription[] }
   /** Ask a module for analysis frames (Viz, Band's spectrum) while its view is visible. */
   | { type: 'analysis/subscribe'; moduleId: string; on: boolean }
-  | { type: 'record/start'; recordingId: string; channels: number; chunkFrames: number }
+  /**
+   * Start capturing (M7). `buffers` is the chunk pool (each ≥ channels × chunkFrames × 4 bytes),
+   * transferred so the audio thread never allocates. Source: the bus before the output map,
+   * the final output as heard, or one module's output (plan index).
+   */
+  | { type: 'record/start'; recordingId: string; channels: number; chunkFrames: number; source: { kind: 'output' } | { kind: 'bus' } | { kind: 'module'; module: number }; buffers: ArrayBuffer[] }
+  /** A chunk buffer handed back after the main thread stored its contents (transferred). */
+  | { type: 'record/buffer'; recordingId: string; buffer: ArrayBuffer }
   | { type: 'record/pause'; paused: boolean }
   | { type: 'record/stop' }
   /** Ask modules to serialise kernel state for saving or snapshots. */
@@ -145,8 +152,10 @@ export type EngineReport =
       moduleScalars?: Float64Array;
     }
   | { type: 'analysis'; module: number; moduleId: string; key: number; data: Float32Array } // transferred
-  | { type: 'record/chunk'; recordingId: string; index: number; frames: number; channels: ArrayBuffer[] } // transferred
-  | { type: 'record/stopped'; recordingId: string; totalFrames: number }
+  /** A full (or final partial) chunk: planar, channel c at offset c × chunkFrames (transferred). */
+  | { type: 'record/chunk'; recordingId: string; index: number; frames: number; buffer: ArrayBuffer }
+  /** Capture ended; every chunk has been posted. `dropped` = frames lost because no buffer was free. */
+  | { type: 'record/stopped'; recordingId: string; totalFrames: number; dropped: number }
   | { type: 'morph/progress'; morphId: number; position: number; done: boolean }
   | { type: 'state/response'; requestId: number; states: Array<{ moduleId: ModuleId; state: JsonValue }> }
   | { type: 'edge/dropped'; id: AudioConnectionId; reason: string }

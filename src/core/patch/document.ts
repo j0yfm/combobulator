@@ -6,7 +6,7 @@ import type { DescriptorRegistry } from '../graph/registry.ts';
 import { addModule, autoChain, createGraph, createModuleInstance, hashSeed, newId } from '../graph/ops.ts';
 import { DEFAULT_MAP } from '../channels/map.ts';
 
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 
 export const defaultMeta = (): PatchDocument['meta'] => ({ description: '', tags: [], revision: 0 });
 

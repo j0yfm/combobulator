@@ -1,9 +1,29 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-12-01, Milestone 6 (configurable discrete multichannel)._
+_Last updated: 2026-12-01, Milestone 7 (recording and WAV export)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M7
+| Area | What exists | Where |
+|---|---|---|
+| Capture | audio-thread tap after the output stage; sources output / bus / module; transferred buffer pool, no allocation; pause; dropped-frame accounting | `src/audio/recording/capture.ts`, `EngineRuntime.ts` |
+| Recorder | state machine, immediate start (starts audio), staging → chunked writes, peaks/overs, backlog and quota protection, crash recovery | `src/app/recorder.ts` |
+| Storage | `recordings` metadata + `recordingChunks` (~2 s planar float32 Blobs) | `src/storage/recordings.ts` |
+| WAV | 16-bit (TPDF dither), 24-bit, 32-bit float; PCM / extensible / float headers, fact chunk, pad byte, 4 GiB check; validating parser | `src/audio/recording/wav.ts` |
+| Export | streaming, sample-rate conversion (44.1/48/88.2/96 kHz), channel selection; download or Save as… to disk | `export.ts`, `resample.ts`, `AudioPanel.tsx` |
+| Management | rename, notes, tags, listen, download, delete, → Play | `AudioPanel.tsx`, `recorder.ts` |
+| Audio files | import, list with uses, rename, download original, delete, find/remove unused, missing files with relink | `assets.ts`, `commands.ts` (`relinkAsset`), `AudioPanel.tsx` |
+| UI | ● Rec / live indicator / Shift+R, Audio panel | `RecIndicator.tsx`, `AudioPanel.tsx` |
+
+### Recording: measured in this sandbox
+| What | Result |
+|---|---|
+| Real-time recording, 40 s, while editing | 40.2 s recorded in 40.3 s wall time, 0 frames dropped, storage backlog 0 s, JS heap growth ≤ 2.3 MB |
+| Simulated 1 h stereo recording (Node) | heap growth 1.9 MB while 1.3 GB were stored in 1758 chunks |
+| 1 h stereo 24-bit export (streamed) | heap growth 1.2 MB for a 0.97 GB file |
+| Exported WAVs | accepted by our parser, Python's `wave`, scipy, ffprobe and Chromium's decoder: 16/24/32f, 1–16 channels, 44.1–96 kHz |
 
 ## Implemented in M6
 | Area | What exists | Where |
@@ -91,7 +111,8 @@ _Last updated: 2026-12-01, Milestone 6 (configurable discrete multichannel)._
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **326/326** (unit 170, runtime 156) on Node 22.
+- `npm test`: **359/359** (unit 198, runtime 161) on Node 22.
+- **M7 in Chromium (sandbox build):** 28/28 checks: ● Rec starts audio and recording; pause holds the time; duration excludes the pause; metadata; six export formats/rates validated by our parser, scipy, ffprobe and the browser's decoder; exported audio equals the recording; panel download (24-bit); rename; → Play loads the recording into Play; 8-channel bus recording → 8-channel extensible WAV; Audio files list, import, missing-file warning and relink; delete removes stored audio; 40 s recording via Shift+R with flat memory and no drops; recovery after a reload mid-recording; no console errors. All earlier browser suites pass.
 - **M6 in Chromium (sandbox build):** 31/31 checks: browser limits (maxChannelCount, 32 ok / 33 refused); the real worklet rendered offline at 1, 2, 4, 6, 8, 16, 24, 32 channels with a distinct frequency per channel; Channels panel (presets, outputs auto/explicit, map summary, matrix switch, unrouted warning, labels, activity); Channels module grid; per-channel editor (bars, ramp, drag); per-channel module meters; channel-scoped independent modulation; width changes while running (2 → 16 → 1 → 6 → 32 → 4); 32-channel real-time load; persistence after reload; an M5 stereo patch upgraded and playing; no console errors. All earlier browser suites pass.
 - **M5 in Chromium (sandbox build):** 42/42 checks (library start, autosave debounce and content, Ctrl+S revision, browser: description/tags, new, rename, open, duplicate, search, delete with confirm and Undo, history; module snapshot recall, locks hold under randomise, selected-parameter randomise; seeded patch randomise reproducible; patch snapshots, morph slider (linear mix, geometric decay), timed morph and progress, one undo step, ping-pong, Esc stops; structural morph with one graph change and no burst; everything survives a reload; audio bundle export and import into a fresh browser profile (file restored, Play shows it); JSON without audio reports the missing file; schema-1 file upgraded; no faults, no console errors), plus all earlier browser suites.
 - **M4 in Chromium (sandbox build):** 30/30 checks (insert all four from the library, audio through the chain, Band frames and drag, Pitch readout and mode controls, Comb voices, all five Viz displays, frame rate, Freeze, draw cost ~0.15 ms, no frames while collapsed, modulation of Band/Pitch/Comb, bypass, duplicate, remove, undo, restore after reload, CPU, no faults or console errors), plus all earlier browser suites.
@@ -129,6 +150,16 @@ Legend: ✗ not started · ◐ partial · ✓ done
 **Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
+- **Recording length is limited by the browser's storage quota**, not memory. Chromium typically allows a large share of free disk per site; Safari is stricter and may ask or evict. 32-bit float costs 4 bytes × channels × sample rate per second: about 1.3 GB per hour for stereo at 48 kHz, 5.3 GB per hour for 8 channels. The panel shows an estimate of the time left. Browsers can evict site storage under pressure unless persistence is granted (requested automatically); download important recordings.
+- **A single WAV is limited to 4 GiB of audio data** (a RIFF format limit): about 3 h 6 min of stereo 32-bit float at 48 kHz, or 6 h at 16-bit. Longer exports are refused with a reason (export fewer channels or 16-bit). RF64 isn't written.
+- **Download vs Save as…:** "download" assembles the file as a Blob (Chromium keeps large Blobs on disk, but other browsers may hold them in memory); "save as…" streams to disk and only exists in Chromium-based browsers (File System Access API).
+- **Sample rate:** recordings are made at the audio context's rate (the device's, e.g. 44.1 or 48 kHz). Other rates are produced at export by resampling. The context can't be switched to an arbitrary rate while running.
+- **What "output" records:** what you hear, after volume, mute and the limiter (Esc/panic records silence). "Bus" is before the output map and volume, so it can exceed 0 dBFS: kept in float, clipped (and counted) in PCM exports.
+- **If the main thread stalls for more than ~3 s** (the buffer pool), frames are lost; they are counted and shown on the recording. Hidden or throttled tabs still record (the audio thread runs; messages are delivered).
+- **Closing the tab while recording** keeps everything already stored (written every ~2 s). The last seconds may be missing, and the recording is marked "recovered".
+- **→ Play** decodes the whole recording into memory (limit 768 MB as 32-bit audio, about 35 min of stereo at 48 kHz). Longer recordings can still be exported.
+- **Listen** previews the first two channels as 16-bit, made on demand.
+- **Find unused** scans every saved patch in this browser; files used only by patches elsewhere (exported but not imported here) look unused.
 - **Multichannel hardware is unverified in real time** (see the support table): only stereo output exists in the test environment.
 - **Per-channel values cover the listed parameters only.** Play's gain and the Gain module's output gain aren't varied per channel (Gain has per-channel trims and mutes; Channels has per-channel gain). Gen components are distributed by position rather than per-channel values.
 - **Time:** per-channel delay time scales the shared delay clock (tape glide and the jump crossfade are shared), so very different times per channel in jump mode move in small steps rather than crossfading.
@@ -175,7 +206,8 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | M3B | Modulation sources (Agitation, Control, Peak) | done |
 | M4 | Band, Pitch, Comb, Viz | done |
 | M5 | Patch management, snapshots, randomisation, morphing | done |
-| **M6** | Configurable discrete multichannel | **done, awaiting review** |
+| M6 | Configurable discrete multichannel | done |
+| **M7** | Recording and WAV export, audio files | **done, awaiting review** |
 | next | (per the prompt sequence) | — |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |

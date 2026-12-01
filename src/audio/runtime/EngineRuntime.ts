@@ -10,6 +10,7 @@
  * Allocation happens only while handling messages (between quanta) and in
  * rare structural clean-ups (an edge finished fading out; see #rebuildOrder).
  */
+import { CaptureTap } from '../recording/capture.ts';
 import type { JsonObject } from '../../types/common.ts';
 import type { ModulatorKernel } from '../../types/modulation.ts';
 import { ModulationRuntime, type ModHostModule } from '../modulation/ModulationRuntime.ts';
@@ -429,11 +430,50 @@ export class EngineRuntime {
       case 'morph/start':
       case 'morph/position':
       case 'morph/cancel':
-      case 'record/start':
-      case 'record/pause':
-      case 'record/stop':
-        this.#post({ type: 'error', message: `"${msg.type}" is not implemented yet (later milestone).` });
+        // Morphing runs on the main thread (ARCHITECTURE §26.6); these audio-thread commands stay unused.
+        this.#post({ type: 'error', message: `"${msg.type}" is not implemented in the audio thread.` });
         return;
+      case 'record/start': {
+        if (this.#capture) this.#stopCapture();
+        this.#capture = new CaptureTap(msg.recordingId, msg.channels, msg.chunkFrames, msg.source.kind === 'module' ? { kind: 'module', module: msg.source.module } : msg.source, msg.buffers, (m, t) =>
+          this.#post({ type: 'record/chunk', recordingId: m.id, index: m.seq, frames: m.frames, buffer: m.buffer }, t),
+        );
+        return;
+      }
+      case 'record/buffer':
+        if (this.#capture && this.#capture.id === msg.recordingId) this.#capture.giveBack(msg.buffer);
+        return;
+      case 'record/pause':
+        if (this.#capture) this.#capture.paused = msg.paused;
+        return;
+      case 'record/stop':
+        this.#stopCapture();
+        return;
+    }
+  }
+
+  #capture: CaptureTap | null = null;
+
+  #stopCapture(): void {
+    const c = this.#capture;
+    if (!c) return;
+    c.flush();
+    this.#capture = null;
+    this.#post({ type: 'record/stopped', recordingId: c.id, totalFrames: c.frames, dropped: c.dropped });
+  }
+
+  /** Recording tap: reads (never writes) the selected source after this quantum's output is final. */
+  #captureQuantum(hwOut: Float32Array[], frames: number): void {
+    const c = this.#capture;
+    if (!c) return;
+    const s = c.source;
+    if (s.kind === 'output') c.capture(hwOut, Math.min(hwOut.length, this.#hwOut), frames);
+    else if (s.kind === 'bus') c.capture(this.#outputBus.data, this.#channels, frames);
+    else {
+      const m = this.#planModules[s.module];
+      const out = m?.outputs[0];
+      if (out) c.capture(out.data, out.channels, frames);
+      else c.capture(this.#outputBus.data, 0, frames); // module gone: silence, keeps time
     }
   }
 
@@ -761,6 +801,7 @@ export class EngineRuntime {
 
     // 5. Output stage.
     this.#outputStage(hwOut, frames);
+    this.#captureQuantum(hwOut, frames);
 
     // 6. Edge ramps and structural clean-up.
     this.#advanceEdges(frames);

@@ -7,8 +7,10 @@ import { notify } from '../notices.ts';
 import { MiniOutputMeter } from '../visualization/MiniOutputMeter.tsx';
 import type { LibraryController } from '../../app/library.ts';
 import type { MorphController } from '../../app/morph.ts';
+import type { RecorderController } from '../../app/recorder.ts';
+import { RecIndicator } from './RecIndicator.tsx';
 
-export type SidePanel = 'patches' | 'states' | 'channels';
+export type SidePanel = 'patches' | 'states' | 'channels' | 'audio';
 
 const SAVE_LABEL = { loading: 'opening…', saved: 'saved', unsaved: 'unsaved', saving: 'saving…', error: 'not saved' } as const;
 
@@ -22,6 +24,7 @@ export function TopBar({
   onToggleHelp,
   library,
   morph,
+  recorder,
   panel,
   onPanel,
 }: {
@@ -34,6 +37,7 @@ export function TopBar({
   onToggleHelp: () => void;
   library: LibraryController;
   morph: MorphController;
+  recorder: RecorderController;
   panel: SidePanel | null;
   onPanel: (p: SidePanel) => void;
 }) {
@@ -93,6 +97,10 @@ export function TopBar({
         </button>
         <button type="button" className={`toggle${panel === 'states' ? ' on' : ''}`} aria-pressed={panel === 'states'} onClick={() => onPanel('states')} data-testid="open-states" title="Snapshots, morphing and randomisation">
           States{mo.running ? ` ◐ ${Math.round(mo.position * 100)}%` : ''}
+        </button>
+        <RecIndicator recorder={recorder} onOpen={() => onPanel('audio')} />
+        <button type="button" className={`toggle${panel === 'audio' ? ' on' : ''}`} aria-pressed={panel === 'audio'} onClick={() => onPanel('audio')} data-testid="open-audio" title="Recordings and audio files">
+          Audio
         </button>
       </div>
 

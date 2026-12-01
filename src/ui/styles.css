@@ -405,3 +405,21 @@ body.dragging-module .slot { pointer-events: auto; }
 .ch-cell { height: 9px; background: #111; }
 .ch-levels { width: 100%; height: 34px; display: block; }
 .ch-caption { margin: 0; font-size: 10px; }
+
+/* ---------- M7: recording ---------- */
+.rec-btn { color: #ff6b6b; border-color: #7a3434; }
+.rec-btn.on { background: #b33; color: #fff; border-color: #b33; }
+.rec-btn.small { padding: 2px 8px; }
+.rec-live { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid #b33; border-radius: 4px; color: #ff8080; }
+.rec-live .rec-dot { background: transparent; border: none; color: #ff4040; padding: 0 2px; animation: rec-pulse 1.2s ease-in-out infinite; }
+.rec-live.paused .rec-dot { animation: none; color: var(--dim); }
+@keyframes rec-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .rec-live .rec-dot { animation: none; } }
+.rec-time { font-variant-numeric: tabular-nums; min-width: 5.5em; }
+.rec-time.live { color: #ff8080; }
+.rec-meters { display: grid; grid-template-columns: repeat(auto-fill, minmax(18px, 1fr)); gap: 2px; }
+.rec-meter { height: 6px; background: #0f0f11; border-radius: 1px; overflow: hidden; display: block; }
+.rec-meter > span { display: block; height: 100%; }
+.rec-preview { width: 100%; height: 32px; }
+.rec-notes { display: grid; gap: 4px; }
+.rec-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

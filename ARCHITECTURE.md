@@ -716,3 +716,67 @@ The four layouts cover these mappings:
   - Viz shows up to 16 channels side by side and isolates any of 1–32
   - the Channels module shows levels per channel
 - **Test hook:** `__atelierEngineOn(platform, channels)` creates a second engine on a supplied platform (an OfflineAudioContext), so the browser test can verify the real worklet above the sound card's channel count.
+
+## 28. Milestone 7: recording, WAV export, audio files
+
+### 28.1 Capture (audio thread)
+`src/audio/recording/capture.ts`: a `CaptureTap` owned by the runtime and called once per quantum after the output stage (`#captureQuantum`). It only reads engine buffers, so recording cannot change what is heard (tested bit-exact).
+- **Sources:**
+  - `output`: the hardware output as heard (after the map, volume, limiter and final clip)
+  - `bus`: all N bus channels, before the output map and master volume
+  - `module`: one module's output, by plan index
+- **No allocation:** the main thread allocates a pool of chunk buffers (~3 s, 4096 frames each, planar) and transfers them in with `record/start`. Full buffers go back as `record/chunk` (transferred). The main thread copies each one out and returns it at once (`record/buffer`). With no free buffer, frames are counted as `dropped` and reported, never allocated.
+- **Commands:** `record/pause` stops capturing (pauses are not in the file). `record/stop` flushes the partial chunk and answers `record/stopped {totalFrames, dropped}`.
+- **No SharedArrayBuffer:** GitHub Pages can't send the COOP/COEP headers it needs, so chunks travel by transferable message instead.
+
+### 28.2 Recorder (main thread)
+`src/app/recorder.ts`: the state machine, idle → starting → recording ⇄ paused → stopping → idle.
+- **Starting:** Record starts the audio when it isn't running, so recording begins at once. The UI only reads `getStatus()`; the time display updates by animation frame, never through React state.
+- **Staging:** chunks are copied into a ~2 s planar staging buffer, which is written to IndexedDB as one chunk on an ordered promise chain. Memory stays at the pool plus one stage, whatever the length.
+- **Metadata:** peak per channel, samples over 0 dBFS, frames, source, and the patch name and ID.
+- **Failures:**
+  - Metadata is saved every 5 s. Recordings left "recording" by a closed tab become "recovered" on the next start, keeping every stored chunk.
+  - A failed write (quota) or a backlog of more than 20 s stops recording and keeps what was stored.
+- **Management:** rename, notes, tags, delete, export, and `toAsset` (a 32-bit float WAV at the recorded rate, imported once and remembered as `assetId`).
+
+### 28.3 Storage
+`src/storage/recordings.ts`:
+- `recordings` holds metadata.
+- `recordingChunks` is keyed `[id, index]`; each value is `{frames, data: Blob}` of planar 32-bit float.
+- Reading back is a chunk-at-a-time async generator.
+
+Recordings are always kept as 32-bit float at the context rate, so any export format can be made later without loss.
+
+### 28.4 WAV export
+- **`wav.ts`:**
+  - Headers per the RIFF/WAVE spec:
+    - PCM (1) for 16-bit mono or stereo
+    - `WAVE_FORMAT_EXTENSIBLE` for 24-bit or more than 2 channels, with valid bits and `dwChannelMask = 0` (discrete channels, no speaker positions)
+    - IEEE float (3), or extensible with the float sub-format, plus the required `fact` chunk
+  - TPDF dither for 16-bit; PCM clipping is counted. A pad byte is added for odd data lengths, and data beyond the 4 GiB RIFF limit is refused with a reason.
+  - `parseWav` validates files: RIFF size, block align, byte rate, data length and the `fact` frame count.
+- **`resample.ts`:** streaming Kaiser-windowed sinc (β = 9, 32 zero crossings, cutoff 0.95 × the lower Nyquist). History carries across chunks; output length is exactly floor(N × out / in), with error around −110 dB.
+- **`export.ts`:** reads chunks, optionally resamples, selects channels, encodes, and writes to a sink.
+  - The download sink wraps each encoded part in a Blob as it is made, so large files can live outside the JS heap.
+  - "Save as…" (File System Access, Chrome/Edge) streams straight to disk.
+  - The header's frame count is always honoured; a short recovered source is padded with silence.
+
+### 28.5 Audio files
+`AssetManager` gains `list`, `renameStored`, `remove` and listeners.
+- **Commands:**
+  - `relinkAsset(doc, oldId, ref)` replaces every reference in modules, module snapshots, patch snapshots and the asset list.
+  - `renameAssetRef` renames a file as the patch shows it.
+- **Actions:** `relinkAsset(oldId, file)`, `renameAssetRef`, and `loadIntoPlay(ref, moduleId?)`, which uses the first Play module or inserts one at the start.
+- Files are still content-addressed (SHA-256), so a recording or file imported twice is stored once. Patch bundles (M5) carry the files alongside patches.
+
+### 28.6 UI
+- **Top bar:**
+  - **● Rec** records at once (Shift+R toggles).
+  - While recording, a pulsing indicator shows the time, with pause and stop.
+  - **Audio** opens the Audio panel.
+- **Audio panel, Recordings tab:**
+  - source (output, bus, or any module), name, Record / Pause / Stop
+  - time, per-channel peaks, warnings (over 0 dBFS, dropped frames, storage backlog) and estimated storage time left
+  - export settings (16/24-bit PCM or 32-bit float, recorded rate or 44.1, 48, 88.2 or 96 kHz, 16-bit dither)
+  - every recording with download, save as…, listen (16-bit preview of the first two channels), → Play, rename, notes and tags, and delete with confirmation
+- **Audio panel, Files tab:** import files, find and remove unused files (scans every saved patch), missing files with what uses them and relink, and every stored file with its uses, → Play, rename, download the original and delete.

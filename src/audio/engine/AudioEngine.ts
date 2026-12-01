@@ -179,6 +179,38 @@ export class AudioEngine {
     return () => this.#telemetryListeners.delete(listener);
   }
 
+  /* ---------------- recording capture (M7) ---------------- */
+
+  /** True while the worklet node exists (capture commands can be delivered). */
+  get canCapture(): boolean {
+    return !!this.#node;
+  }
+
+  /** Start capturing; `buffers` (the chunk pool) is transferred to the audio thread. */
+  startCapture(recordingId: string, channels: number, chunkFrames: number, source: { kind: 'output' } | { kind: 'bus' } | { kind: 'module'; moduleId: string }, buffers: ArrayBuffer[]): boolean {
+    if (!this.#node) return false;
+    let src: { kind: 'output' } | { kind: 'bus' } | { kind: 'module'; module: number };
+    if (source.kind === 'module') {
+      const m = this.#index?.moduleIndex.get(source.moduleId);
+      if (m === undefined) return false;
+      src = { kind: 'module', module: m };
+    } else src = source;
+    this.#send({ type: 'record/start', recordingId, channels, chunkFrames, source: src, buffers }, buffers);
+    return true;
+  }
+
+  returnCaptureBuffer(recordingId: string, buffer: ArrayBuffer): void {
+    this.#send({ type: 'record/buffer', recordingId, buffer }, [buffer]);
+  }
+
+  pauseCapture(paused: boolean): void {
+    this.#send({ type: 'record/pause', paused });
+  }
+
+  stopCapture(): void {
+    this.#send({ type: 'record/stop' });
+  }
+
   /** Every raw report from the engine (diagnostics, tests). */
   onReport(listener: (r: EngineReport) => void): () => void {
     this.#reportListeners.add(listener);

@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
   "schemaVersion": 3,
-  "id": "patch_1d857733",
+  "id": "patch_22fc460b",
   "name": "M3B example 3: Peak triggers (audio, events, modulation)",
-  "createdAt": 1796104672465,
-  "modifiedAt": 1796104672467,
-  "appVersion": "0.8.0",
+  "createdAt": 1796144160264,
+  "modifiedAt": 1796144160267,
+  "appVersion": "0.9.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -24,7 +24,7 @@
   "graph": {
     "modules": [
       {
-        "id": "peak_bae6c0ed",
+        "id": "peak_663f73ce",
         "type": "peak",
         "version": 1,
         "name": "Pulse",
@@ -57,10 +57,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1824518248
+        "seed": 3303424544
       },
       {
-        "id": "peak_aaa6af65",
+        "id": "peak_616b2d98",
         "type": "peak",
         "version": 1,
         "name": "Peak (audio)",
@@ -93,15 +93,15 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1754308587
+        "seed": 3436858509
       },
       {
-        "id": "peak_21a21eaa",
+        "id": "peak_d2914376",
         "type": "peak",
         "version": 1,
         "name": "Peak (events)",
         "config": {
-          "listen": "play_c7e56fce",
+          "listen": "play_9cbc0af8",
           "listenEvent": "loop-wrap"
         },
         "params": {
@@ -129,10 +129,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 759057450
+        "seed": 3537354119
       },
       {
-        "id": "agitation_ff7e0f15",
+        "id": "agitation_fa787d30",
         "type": "agitation",
         "version": 1,
         "name": "Trigger source",
@@ -154,10 +154,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3100667691
+        "seed": 4039832428
       },
       {
-        "id": "peak_1a83d738",
+        "id": "peak_5bcf3725",
         "type": "peak",
         "version": 1,
         "name": "Peak (Trig in)",
@@ -190,10 +190,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1078120981
+        "seed": 1722139350
       },
       {
-        "id": "play_c7e56fce",
+        "id": "play_9cbc0af8",
         "type": "play",
         "version": 1,
         "name": "Play",
@@ -216,7 +216,7 @@
           "sample": null
         },
         "snapshots": [],
-        "seed": 246064675
+        "seed": 319057626
       },
       {
         "id": "gen-1",
@@ -360,7 +360,7 @@
         "seed": 3735707592
       },
       {
-        "id": "time_5f7cd64d",
+        "id": "time_9f7524b1",
         "type": "time",
         "version": 1,
         "name": "Time",
@@ -406,12 +406,12 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1348253997
+        "seed": 1787239089
       }
     ],
     "audio": [
       {
-        "id": "a:gen-1.out>peak_aaa6af65.trig",
+        "id": "a:gen-1.out>peak_616b2d98.trig",
         "from": {
           "kind": "module",
           "moduleId": "gen-1",
@@ -419,7 +419,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "peak_aaa6af65",
+          "moduleId": "peak_616b2d98",
           "port": "trig"
         },
         "gainDb": 0,
@@ -427,10 +427,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:play_c7e56fce.out>gain-1.in",
+        "id": "chain:a:play_9cbc0af8.out>gain-1.in",
         "from": {
           "kind": "module",
-          "moduleId": "play_c7e56fce",
+          "moduleId": "play_9cbc0af8",
           "port": "out"
         },
         "to": {
@@ -459,7 +459,7 @@
         "feedback": false
       },
       {
-        "id": "chain:a:gain-1.out>time_5f7cd64d.in",
+        "id": "chain:a:gain-1.out>time_9f7524b1.in",
         "from": {
           "kind": "module",
           "moduleId": "gain-1",
@@ -467,7 +467,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "time_5f7cd64d",
+          "moduleId": "time_9f7524b1",
           "port": "in"
         },
         "gainDb": 0,
@@ -475,10 +475,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:time_5f7cd64d.out>engine-output",
+        "id": "chain:a:time_9f7524b1.out>engine-output",
         "from": {
           "kind": "module",
-          "moduleId": "time_5f7cd64d",
+          "moduleId": "time_9f7524b1",
           "port": "out"
         },
         "to": {
@@ -491,8 +491,8 @@
     ],
     "modulation": [
       {
-        "id": "m:peak_bae6c0ed>gen-1.gain",
-        "sourceId": "peak_bae6c0ed",
+        "id": "m:peak_663f73ce>gen-1.gain",
+        "sourceId": "peak_663f73ce",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -513,16 +513,16 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 327269104,
+        "seed": 529093180,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_aaa6af65>time_5f7cd64d.feedback",
-        "sourceId": "peak_aaa6af65",
+        "id": "m:peak_616b2d98>time_9f7524b1.feedback",
+        "sourceId": "peak_616b2d98",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_5f7cd64d",
+          "moduleId": "time_9f7524b1",
           "paramId": "feedback"
         },
         "enabled": true,
@@ -540,13 +540,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 1320785942,
+        "seed": 403211921,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_aaa6af65>gen-1.component[0].freq",
-        "sourceId": "peak_aaa6af65",
+        "id": "m:peak_616b2d98>gen-1.component[0].freq",
+        "sourceId": "peak_616b2d98",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -567,13 +567,13 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 2397800171,
+        "seed": 2485217217,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_21a21eaa>gain-1.balance",
-        "sourceId": "peak_21a21eaa",
+        "id": "m:peak_d2914376>gain-1.balance",
+        "sourceId": "peak_d2914376",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -594,16 +594,16 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 1061137448,
+        "seed": 1434852471,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_ff7e0f15>peak_1a83d738.trigIn",
-        "sourceId": "agitation_ff7e0f15",
+        "id": "m:agitation_fa787d30>peak_5bcf3725.trigIn",
+        "sourceId": "agitation_fa787d30",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "peak_1a83d738",
+          "moduleId": "peak_5bcf3725",
           "paramId": "trigIn"
         },
         "enabled": true,
@@ -621,16 +621,16 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 1578545094,
+        "seed": 3446510819,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_1a83d738>time_5f7cd64d.time",
-        "sourceId": "peak_1a83d738",
+        "id": "m:peak_5bcf3725>time_9f7524b1.time",
+        "sourceId": "peak_5bcf3725",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_5f7cd64d",
+          "moduleId": "time_9f7524b1",
           "paramId": "time"
         },
         "enabled": true,
@@ -648,7 +648,7 @@
         "smoothingMs": 0,
         "perChannel": false,
         "lanes": null,
-        "seed": 1845093390,
+        "seed": 1159577210,
         "phase": 0,
         "rateScale": 1
       }
@@ -661,7 +661,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 3365275404,
+    "masterSeed": 3380442849,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

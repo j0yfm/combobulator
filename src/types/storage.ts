@@ -72,16 +72,42 @@ export interface AssetRecord {
   importedAt: number;
 }
 
+export type RecordingSource = 'output' | 'bus' | 'module';
+export type RecordingState = 'recording' | 'paused' | 'complete' | 'recovered';
+
+/** A recording's metadata (M7). Audio lives in `recordingChunks`, keyed [id, index]. */
 export interface RecordingRecord {
   id: RecordingId;
   name: string;
+  notes: string;
+  tags: string[];
   createdAt: number;
+  modifiedAt: number;
   sampleRate: number;
   channels: number;
+  /** Frames stored so far (all chunks). */
   frames: number;
   chunkCount: number;
-  /** Set if the recording has been re-imported as an asset. */
+  source: RecordingSource;
+  /** Human description of the source, e.g. "Output (2 ch)" or "Comb 1". */
+  sourceLabel: string;
+  patchId?: PatchId;
+  patchName?: string;
+  state: RecordingState;
+  /** Highest absolute sample value per channel. */
+  peak: number[];
+  /** Samples beyond ±1.0 (kept in float; clipped in PCM exports). */
+  overs: number;
+  /** Frames lost because the engine had no free buffer (should be 0). */
+  dropped: number;
+  /** Set once the recording has been turned into an audio file (re-import cache). */
   assetId?: AssetId;
+}
+
+/** One stored chunk: planar 32-bit float, channel c at offset c × frames. */
+export interface RecordingChunk {
+  frames: number;
+  data: Blob;
 }
 
 export type WavFormat = 'pcm16' | 'pcm24' | 'float32';
@@ -112,13 +138,3 @@ export interface AssetRepository {
   orphans(): Promise<AssetId[]>;
 }
 
-export interface RecordingRepository {
-  begin(meta: Omit<RecordingRecord, 'frames' | 'chunkCount'>): Promise<void>;
-  appendChunk(id: RecordingId, index: number, channels: ArrayBuffer[]): Promise<void>;
-  finish(id: RecordingId, frames: number, chunkCount: number): Promise<void>;
-  list(): Promise<RecordingRecord[]>;
-  rename(id: RecordingId, name: string): Promise<void>;
-  delete(id: RecordingId): Promise<void>;
-  /** Streams chunks into a WAV Blob without materialising one giant Float32Array. */
-  exportWav(id: RecordingId, format: WavFormat): Promise<Blob>;
-}

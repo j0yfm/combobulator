@@ -200,6 +200,35 @@ export function createActions(store: PatchStore, registry: DescriptorRegistry, n
     movePatchSnap: (snapId: SnapshotId, toIndex: number) => attempt((d) => snaps.movePatchSnapshot(d, snapId, toIndex)),
     setAsset: (id: ModuleId, slot: string, ref: AssetRef | null) => attempt((d) => cmd.setModuleAsset(d, registry, id, slot, ref)),
     /** Import a local audio file and bind it to a module's slot. */
+    /** Point every reference to a (missing) file at a new one picked by the user. */
+    async relinkAsset(oldId: string, file: File): Promise<boolean> {
+      if (!assets) return false;
+      try {
+        const ref = await assets.importFile(file);
+        return attempt((d) => cmd.relinkAsset(d, oldId, ref));
+      } catch (e) {
+        notify((e as Error).message, 'error');
+        return false;
+      }
+    },
+    renameAssetRef: (id: string, name: string) => attempt((d) => cmd.renameAssetRef(d, id, name)),
+    /** Load an audio file (e.g. a recording) into a Play module; with no Play module given, the first one, or a new one at the start of the chain. */
+    loadIntoPlay(ref: AssetRef, moduleId?: ModuleId): ModuleId | null {
+      const doc = store.getDoc();
+      let id = moduleId ?? (doc.graph.modules.find((m) => m.type === 'play')?.id as ModuleId | undefined);
+      if (!id) {
+        try {
+          const r = cmd.insertModule(doc, registry, 'play', 0);
+          store.commit(r.doc);
+          id = r.id;
+        } catch (e) {
+          notify((e as Error).message, 'error');
+          return null;
+        }
+      }
+      const target = id;
+      return attempt((d) => cmd.setModuleAsset(d, registry, target, 'sample', ref)) ? target : null;
+    },
     async loadFile(id: ModuleId, slot: string, file: File): Promise<boolean> {
       if (!assets) return false;
       try {

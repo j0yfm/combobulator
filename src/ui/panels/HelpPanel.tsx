@@ -41,9 +41,16 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li>On a modulation connection, pick the channels it reaches, or make it <b>independent per channel</b> (each channel its own random path).</li>
         <li>The <b>Channels</b> module folds, spreads, rotates and remaps channels inside the patch.</li>
       </ul>
+      <h2>Recording</h2>
+      <ul>
+        <li><b>● Rec</b> (or Shift+R) records at once, starting the audio if needed. Keep playing and editing; pause and stop from the red indicator.</li>
+        <li><b>Audio › Recordings</b>: choose what to record (output, the whole bus, or one module), export WAV as 16-bit, 24-bit or 32-bit float at any common rate, or send a recording to <b>Play</b>.</li>
+        <li><b>Audio › Audio files</b>: your stored files, what uses them, and relinking for missing ones.</li>
+        <li>Recordings are saved in this browser as you go; download the ones you want to keep.</li>
+      </ul>
       <h2>Keys</h2>
       <ul>
-        <li><b>Esc</b> panic (instant silence; also stops a morph) · <b>Ctrl+S</b> save · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>
+        <li><b>Esc</b> panic (instant silence; also stops a morph) · <b>Ctrl+S</b> save · <b>Shift+R</b> record / stop · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>
         <li>With a card focused: <b>Delete</b> remove · <b>Ctrl+D</b> duplicate · <b>B</b> bypass · <b>Alt+←/→</b> move</li>
       </ul>
       <p className="dim">Patches are saved in this browser automatically. To move one to another machine, export it with its audio from Patches.</p>
