@@ -16,7 +16,7 @@ export const PATCH_FORMAT = 'atelier-field/patch';
  *   2  M5: meta (description, tags, revision), randomisation constraints and
  *      seeds in `random`, morph settings, validated snapshots, assets on module snapshots
  */
-export const PATCH_SCHEMA_VERSION = 2;
+export const PATCH_SCHEMA_VERSION = 3;
 
 export interface AssetRef {
   id: AssetId;
@@ -80,6 +80,13 @@ export interface PatchAudioSettings {
   inputMap: ChannelMapSpec;
   /** Engine bus (N lanes) → hardware output (M lanes). */
   outputMap: ChannelMapSpec;
+  /**
+   * Hardware outputs to use (M6): a count, clamped to what the device offers, or
+   * null for automatic (the bus width, at least 2, at most the device's maximum).
+   */
+  outputs: number | null;
+  /** Optional names for bus channels (index = channel). Missing or empty = "1", "2", … */
+  labels: string[];
 }
 
 export interface PatchDocument {

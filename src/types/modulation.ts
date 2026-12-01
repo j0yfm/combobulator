@@ -79,6 +79,12 @@ export interface ModConnection {
   smoothingMs: number;
   /** One instance per lane for channel-variant destinations (independent trajectories per channel). */
   perChannel: boolean;
+  /**
+   * Channel selection (M6): only these channels (0-based) receive this connection;
+   * null = every channel (the shared value). Applies to parameters the destination
+   * reads per channel; elsewhere the connection acts on the shared value.
+   */
+  lanes: number[] | null;
   /** Seed for this connection's instance state; reproducible when the patch is reloaded. */
   seed: Seed;
   /** This instance's start phase / time offset (0..1 of the source's cycle or interval). */

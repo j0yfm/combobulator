@@ -184,12 +184,8 @@ export class PitchKernel implements DspKernel {
       this.#fade = this.#fadeLen;
     }
     this.latencyFrames = this.#latencyOf(mode);
-    this.#ratio = pitchRatio(p.value(P_TRANSPOSE), p.value(P_FINE), p.value(P_RATIO));
-    this.#shiftHz = p.value(P_SHIFT);
     const grain = Math.max(4, (p.value(P_GRAIN) / 1000) * this.#sr);
     const jitter = p.value(P_JITTER);
-    const mix = p.value(P_MIX);
-    const gainBuf = p.buffer(P_GAIN);
     const lanes = Math.min(out.channels, this.#lanes.length);
     const fade0 = this.#fade;
 
@@ -197,6 +193,11 @@ export class PitchKernel implements DspKernel {
       const lane = this.#lanes[li]!;
       const x = inp.data[li % Math.max(1, inp.channels)]!;
       const o = out.data[li]!;
+      // Per-channel values (M6): transposition, shift, mix and gain can differ per channel.
+      this.#ratio = pitchRatio(p.laneValue(P_TRANSPOSE, li), p.laneValue(P_FINE, li), p.laneValue(P_RATIO, li));
+      this.#shiftHz = p.laneValue(P_SHIFT, li);
+      const mix = p.laneValue(P_MIX, li);
+      const gainBuf = p.buffer(P_GAIN, li);
       // The granular line doubles as the dry delay, so it's always written.
       const w0 = lane.w;
       for (let i = 0; i < frames; i++) lane.line[(w0 + i) & MASK] = x[i]!;

@@ -62,7 +62,11 @@ function buildParams(taps: number, maxSec: number): ParamSpec[] {
   return params;
 }
 
+/** Parameters the kernel reads per channel (M6): per-channel offsets and channel-scoped modulation. */
+export const TIME_CHANNEL_PARAMS: ReadonlySet<string> = new Set(['time', 'mix', 'feedback', 'gain']);
+
 export const timeDescriptor: ModuleDescriptor = {
+  channelParams: (id) => TIME_CHANNEL_PARAMS.has(id),
   type: 'time',
   version: 1,
   displayName: 'Time',

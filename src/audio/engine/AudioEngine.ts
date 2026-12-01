@@ -226,20 +226,15 @@ export class AudioEngine {
       throw new Error(`Could not load the audio engine worklet from "${this.#opts.workletUrl}": ${(err as Error)?.message ?? err}`);
     }
 
-    const maxHw = Math.max(1, ctx.destination.maxChannelCount || 2);
-    const wanted = this.#opts.hardwareOutputChannels ?? Math.max(2, this.#status.channels);
-    const hwOut = Math.max(1, Math.min(wanted, maxHw, MAX_ENGINE_CHANNELS));
-    if (hwOut > 2) {
-      try {
-        ctx.destination.channelCount = hwOut;
-        ctx.destination.channelCountMode = 'explicit';
-        ctx.destination.channelInterpretation = 'discrete';
-      } catch {
-        // The device refused; the worklet output still has hwOut lanes and the browser down-mixes.
-      }
-    }
+    // The node is created as wide as the device allows (fixed for its lifetime); how many of
+    // those outputs are used is a runtime setting (output/channels), so changing it never
+    // rebuilds the node or drops loaded audio.
+    const maxHw = Math.max(1, Math.min(ctx.destination.maxChannelCount || 2, MAX_ENGINE_CHANNELS));
+    this.#maxHw = maxHw;
+    const hwOut = this.#resolveOutputs();
+    this.#applyDestination(ctx, hwOut);
 
-    const node = this.#platform.createEngineNode(ctx, { hardwareOutputChannels: hwOut, inputChannels: 2 });
+    const node = this.#platform.createEngineNode(ctx, { hardwareOutputChannels: maxHw, inputChannels: 2 });
     const safety = this.#platform.createGain(ctx);
     safety.gain.value = 1;
     node.connect(safety);
@@ -275,6 +270,7 @@ export class AudioEngine {
 
     this.#send({ type: 'telemetry/subscribe', streams: [{ kind: 'engine', maxHz: this.#opts.telemetryHz ?? 30 }] });
     this.#sendOutputConfig();
+    this.#send({ type: 'output/channels', count: hwOut });
     for (const [id, data] of this.#pendingAssets) this.#sendAsset(id, data);
     this.#pendingAssets.clear();
     if (this.#graph) this.#compileAndSend(this.#graph, 1);
@@ -404,7 +400,45 @@ export class AudioEngine {
   /** Change the engine bus width N (1–32). Recompiles the current graph; the engine fades through the change. */
   setChannels(channels: number): SetGraphResult {
     this.#update({ channels: clampChannels(channels) });
+    this.#refreshOutputs();
     return this.#graph ? this.setGraph(this.#graph) : { ok: true, revision: this.#revision };
+  }
+
+  /**
+   * How many hardware outputs to use: a number (clamped to the device), or null for
+   * automatic (the bus width, at least 2, at most what the device offers).
+   */
+  setOutputChannels(count: number | null): void {
+    this.#outputRequest = count === null ? null : Math.max(1, Math.min(MAX_ENGINE_CHANNELS, count | 0));
+    this.#refreshOutputs();
+  }
+
+  #maxHw = 0;
+  #outputRequest: number | null = null;
+
+  #resolveOutputs(): number {
+    const max = this.#maxHw || 2;
+    const want = this.#outputRequest ?? this.#opts.hardwareOutputChannels ?? Math.max(2, this.#status.channels);
+    return Math.max(1, Math.min(want, max));
+  }
+
+  #applyDestination(ctx: AudioContextLike, count: number): void {
+    try {
+      ctx.destination.channelCount = count;
+      ctx.destination.channelCountMode = 'explicit';
+      ctx.destination.channelInterpretation = 'discrete';
+    } catch {
+      // The device refused this count; the runtime still writes only `count` lanes.
+    }
+  }
+
+  #refreshOutputs(): void {
+    if (!this.#ctx || !this.#maxHw) return;
+    const n = this.#resolveOutputs();
+    if (n === this.#status.hardwareOutputChannels) return;
+    this.#applyDestination(this.#ctx, n);
+    this.#send({ type: 'output/channels', count: n });
+    this.#update({ hardwareOutputChannels: n });
   }
 
   setChannelMaps(maps: { input?: ChannelMapSpec; output?: ChannelMapSpec }): SetGraphResult {
@@ -446,6 +480,17 @@ export class AudioEngine {
     const stored = sanitizeValue(layout.specs[p]!, value);
     this.#send({ type: 'param/set', module: m, param: p, value: stored, revision: idx.revision });
     return stored;
+  }
+
+  /** Per-channel offsets for one parameter (normalised, one per channel), or null to clear. */
+  setLaneOffsets(moduleId: string, paramId: string, offsets: readonly number[] | null): boolean {
+    const idx = this.#index;
+    const m = idx?.moduleIndex.get(moduleId);
+    if (!idx || m === undefined) return false;
+    const p = idx.layouts[m]!.indexOf[paramId];
+    if (p === undefined) return false;
+    this.#send({ type: 'param/lanes', module: m, param: p, offsets: offsets ? [...offsets] : null, revision: idx.revision });
+    return true;
   }
 
   setBypass(moduleId: string, bypass: boolean): boolean {

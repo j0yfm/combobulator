@@ -58,6 +58,8 @@ export interface MorphPlan {
   switchAt: number;
   /** Per matched module (same ID and type on both sides): the parameters that differ. */
   lanes: Map<string, Lane[]>;
+  /** Per-channel offsets that differ between the two sides (M6), interpolated linearly per channel. */
+  channelOffsets: Map<string, { a: Record<string, number[]>; b: Record<string, number[]> }>;
   /** Modulation connections present on both sides (same ID, source and target). */
   sharedMods: Map<string, { a: ModConnection; b: ModConnection }>;
   /** Human-readable summary of what will happen (shown in the morph panel). */
@@ -169,6 +171,7 @@ export function planMorph(from: MorphState, to: MorphState, registry: Descriptor
   const fromMods = new Map(from.graph.modules.map((m) => [m.id as string, m]));
   const toMods = new Map(to.graph.modules.map((m) => [m.id as string, m]));
   const lanes = new Map<string, Lane[]>();
+  const channelOffsets = new Map<string, { a: Record<string, number[]>; b: Record<string, number[]> }>();
   const configChanges: string[] = [];
   let params = 0;
   for (const b of to.graph.modules) {
@@ -178,6 +181,10 @@ export function planMorph(from: MorphState, to: MorphState, registry: Descriptor
     const l = moduleLanes(desc, a, b);
     if (l.length) lanes.set(b.id, l);
     params += l.length;
+    if (JSON.stringify(a.lanes ?? {}) !== JSON.stringify(b.lanes ?? {})) {
+      channelOffsets.set(b.id, { a: a.lanes ?? {}, b: b.lanes ?? {} });
+      params += new Set([...Object.keys(a.lanes ?? {}), ...Object.keys(b.lanes ?? {})]).size;
+    }
     if (JSON.stringify(a.config) !== JSON.stringify(b.config)) configChanges.push(b.name);
   }
   const modulesIn = to.graph.modules.filter((m) => fromMods.get(m.id)?.type !== m.type).map((m) => m.name);
@@ -199,6 +206,7 @@ export function planMorph(from: MorphState, to: MorphState, registry: Descriptor
       structural,
       switchAt,
       lanes,
+      channelOffsets,
       sharedMods,
       summary: {
         params,
@@ -254,10 +262,25 @@ export function evaluateMorph(plan: MorphPlan, p: number): MorphState & { phase:
   const base = phase === 'from' ? plan.from : plan.to;
   const modules = base.graph.modules.map((m) => {
     const lanes = plan.lanes.get(m.id);
-    if (!lanes) return m;
-    const params = { ...m.params };
-    for (const l of lanes) if (l.paramId in params) params[l.paramId] = laneValue(l, p);
-    return { ...m, params };
+    const ch = plan.channelOffsets.get(m.id);
+    if (!lanes && !ch) return m;
+    let out = m;
+    if (lanes) {
+      const params = { ...m.params };
+      for (const l of lanes) if (l.paramId in params) params[l.paramId] = laneValue(l, p);
+      out = { ...out, params };
+    }
+    if (ch) {
+      const mixed: Record<string, number[]> = {};
+      for (const k of new Set([...Object.keys(ch.a), ...Object.keys(ch.b)])) {
+        const a = ch.a[k] ?? [];
+        const b = ch.b[k] ?? [];
+        const n = Math.max(a.length, b.length);
+        mixed[k] = Array.from({ length: n }, (_, i) => (a[i] ?? 0) + ((b[i] ?? 0) - (a[i] ?? 0)) * p);
+      }
+      out = { ...out, lanes: mixed };
+    }
+    return out;
   });
   const sw = plan.structural ? plan.switchAt : 0.5;
   const modulation = base.graph.modulation.map((c) => {

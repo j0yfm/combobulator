@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 2,
-  "id": "patch_cdc5a597",
+  "schemaVersion": 3,
+  "id": "patch_1d857733",
   "name": "M3B example 3: Peak triggers (audio, events, modulation)",
-  "createdAt": 1796096665527,
-  "modifiedAt": 1796096665529,
-  "appVersion": "0.7.0",
+  "createdAt": 1796104672465,
+  "modifiedAt": 1796104672467,
+  "appVersion": "0.8.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -17,12 +17,14 @@
       "kind": "auto",
       "expansion": "duplicate",
       "reduction": "fold"
-    }
+    },
+    "outputs": null,
+    "labels": []
   },
   "graph": {
     "modules": [
       {
-        "id": "peak_9594a9ca",
+        "id": "peak_bae6c0ed",
         "type": "peak",
         "version": 1,
         "name": "Pulse",
@@ -55,10 +57,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 927538872
+        "seed": 1824518248
       },
       {
-        "id": "peak_4974ae3f",
+        "id": "peak_aaa6af65",
         "type": "peak",
         "version": 1,
         "name": "Peak (audio)",
@@ -91,15 +93,15 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1387291518
+        "seed": 1754308587
       },
       {
-        "id": "peak_3b7d0058",
+        "id": "peak_21a21eaa",
         "type": "peak",
         "version": 1,
         "name": "Peak (events)",
         "config": {
-          "listen": "play_0e343318",
+          "listen": "play_c7e56fce",
           "listenEvent": "loop-wrap"
         },
         "params": {
@@ -127,10 +129,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3172085090
+        "seed": 759057450
       },
       {
-        "id": "agitation_f85844ef",
+        "id": "agitation_ff7e0f15",
         "type": "agitation",
         "version": 1,
         "name": "Trigger source",
@@ -152,10 +154,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1107624484
+        "seed": 3100667691
       },
       {
-        "id": "peak_3f53d929",
+        "id": "peak_1a83d738",
         "type": "peak",
         "version": 1,
         "name": "Peak (Trig in)",
@@ -188,10 +190,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1943129118
+        "seed": 1078120981
       },
       {
-        "id": "play_0e343318",
+        "id": "play_c7e56fce",
         "type": "play",
         "version": 1,
         "name": "Play",
@@ -214,7 +216,7 @@
           "sample": null
         },
         "snapshots": [],
-        "seed": 3392928413
+        "seed": 246064675
       },
       {
         "id": "gen-1",
@@ -358,7 +360,7 @@
         "seed": 3735707592
       },
       {
-        "id": "time_be7520a4",
+        "id": "time_5f7cd64d",
         "type": "time",
         "version": 1,
         "name": "Time",
@@ -404,12 +406,12 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2950285621
+        "seed": 1348253997
       }
     ],
     "audio": [
       {
-        "id": "a:gen-1.out>peak_4974ae3f.trig",
+        "id": "a:gen-1.out>peak_aaa6af65.trig",
         "from": {
           "kind": "module",
           "moduleId": "gen-1",
@@ -417,7 +419,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "peak_4974ae3f",
+          "moduleId": "peak_aaa6af65",
           "port": "trig"
         },
         "gainDb": 0,
@@ -425,10 +427,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:play_0e343318.out>gain-1.in",
+        "id": "chain:a:play_c7e56fce.out>gain-1.in",
         "from": {
           "kind": "module",
-          "moduleId": "play_0e343318",
+          "moduleId": "play_c7e56fce",
           "port": "out"
         },
         "to": {
@@ -457,7 +459,7 @@
         "feedback": false
       },
       {
-        "id": "chain:a:gain-1.out>time_be7520a4.in",
+        "id": "chain:a:gain-1.out>time_5f7cd64d.in",
         "from": {
           "kind": "module",
           "moduleId": "gain-1",
@@ -465,7 +467,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "time_be7520a4",
+          "moduleId": "time_5f7cd64d",
           "port": "in"
         },
         "gainDb": 0,
@@ -473,10 +475,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:time_be7520a4.out>engine-output",
+        "id": "chain:a:time_5f7cd64d.out>engine-output",
         "from": {
           "kind": "module",
-          "moduleId": "time_be7520a4",
+          "moduleId": "time_5f7cd64d",
           "port": "out"
         },
         "to": {
@@ -489,8 +491,8 @@
     ],
     "modulation": [
       {
-        "id": "m:peak_9594a9ca>gen-1.gain",
-        "sourceId": "peak_9594a9ca",
+        "id": "m:peak_bae6c0ed>gen-1.gain",
+        "sourceId": "peak_bae6c0ed",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -510,16 +512,17 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3623872696,
+        "lanes": null,
+        "seed": 327269104,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_4974ae3f>time_be7520a4.feedback",
-        "sourceId": "peak_4974ae3f",
+        "id": "m:peak_aaa6af65>time_5f7cd64d.feedback",
+        "sourceId": "peak_aaa6af65",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_be7520a4",
+          "moduleId": "time_5f7cd64d",
           "paramId": "feedback"
         },
         "enabled": true,
@@ -536,13 +539,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3505082286,
+        "lanes": null,
+        "seed": 1320785942,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_4974ae3f>gen-1.component[0].freq",
-        "sourceId": "peak_4974ae3f",
+        "id": "m:peak_aaa6af65>gen-1.component[0].freq",
+        "sourceId": "peak_aaa6af65",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -562,13 +566,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3117634418,
+        "lanes": null,
+        "seed": 2397800171,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_3b7d0058>gain-1.balance",
-        "sourceId": "peak_3b7d0058",
+        "id": "m:peak_21a21eaa>gain-1.balance",
+        "sourceId": "peak_21a21eaa",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -588,16 +593,17 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2272987352,
+        "lanes": null,
+        "seed": 1061137448,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_f85844ef>peak_3f53d929.trigIn",
-        "sourceId": "agitation_f85844ef",
+        "id": "m:agitation_ff7e0f15>peak_1a83d738.trigIn",
+        "sourceId": "agitation_ff7e0f15",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "peak_3f53d929",
+          "moduleId": "peak_1a83d738",
           "paramId": "trigIn"
         },
         "enabled": true,
@@ -614,16 +620,17 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2424673133,
+        "lanes": null,
+        "seed": 1578545094,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:peak_3f53d929>time_be7520a4.time",
-        "sourceId": "peak_3f53d929",
+        "id": "m:peak_1a83d738>time_5f7cd64d.time",
+        "sourceId": "peak_1a83d738",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "time_be7520a4",
+          "moduleId": "time_5f7cd64d",
           "paramId": "time"
         },
         "enabled": true,
@@ -640,7 +647,8 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1777191840,
+        "lanes": null,
+        "seed": 1845093390,
         "phase": 0,
         "rateScale": 1
       }
@@ -653,7 +661,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 1331010419,
+    "masterSeed": 3365275404,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

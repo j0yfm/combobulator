@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 2,
-  "id": "patch_275f16b0",
+  "schemaVersion": 3,
+  "id": "patch_187d9e9b",
   "name": "M5 example: evolving states (wander morph)",
-  "createdAt": 1796096665531,
-  "modifiedAt": 1796096665533,
-  "appVersion": "0.7.0",
+  "createdAt": 1796104672468,
+  "modifiedAt": 1796104672470,
+  "appVersion": "0.8.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -17,12 +17,14 @@
       "kind": "auto",
       "expansion": "duplicate",
       "reduction": "fold"
-    }
+    },
+    "outputs": null,
+    "labels": []
   },
   "graph": {
     "modules": [
       {
-        "id": "agitation_dab4ebeb",
+        "id": "agitation_695e0a03",
         "type": "agitation",
         "version": 1,
         "name": "Drift",
@@ -44,7 +46,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 1700632529
+        "seed": 2013715735
       },
       {
         "id": "gen-1",
@@ -148,7 +150,7 @@
         "seed": 1375190619
       },
       {
-        "id": "band_efe12b5e",
+        "id": "band_fda55b45",
         "type": "band",
         "version": 1,
         "name": "Band",
@@ -182,10 +184,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2278158598
+        "seed": 305388459
       },
       {
-        "id": "comb_e152c746",
+        "id": "comb_5c0e9e19",
         "type": "comb",
         "version": 1,
         "name": "Comb",
@@ -213,9 +215,9 @@
         "assets": {},
         "snapshots": [
           {
-            "id": "snap_53b93494",
+            "id": "snap_09d7b6c3",
             "name": "Plucked",
-            "createdAt": 1796096665532,
+            "createdAt": 1796104672469,
             "moduleType": "comb",
             "moduleVersion": 1,
             "config": {},
@@ -241,9 +243,9 @@
             "assets": {}
           },
           {
-            "id": "snap_2369e5dd",
+            "id": "snap_13a605b6",
             "name": "Bell",
-            "createdAt": 1796096665532,
+            "createdAt": 1796104672470,
             "moduleType": "comb",
             "moduleVersion": 1,
             "config": {},
@@ -267,11 +269,11 @@
             "state": null,
             "modulation": [
               {
-                "id": "m:agitation_dab4ebeb>comb_e152c746.freq",
-                "sourceId": "agitation_dab4ebeb",
+                "id": "m:agitation_695e0a03>comb_5c0e9e19.freq",
+                "sourceId": "agitation_695e0a03",
                 "sourceOutput": 0,
                 "target": {
-                  "moduleId": "comb_e152c746",
+                  "moduleId": "comb_5c0e9e19",
                   "paramId": "freq"
                 },
                 "enabled": true,
@@ -288,7 +290,8 @@
                 "rangeMax": null,
                 "smoothingMs": 0,
                 "perChannel": false,
-                "seed": 3866344257,
+                "lanes": null,
+                "seed": 1660880793,
                 "phase": 0,
                 "rateScale": 1
               }
@@ -296,10 +299,10 @@
             "assets": {}
           }
         ],
-        "seed": 2522078926
+        "seed": 2842999378
       },
       {
-        "id": "time_351ffcce",
+        "id": "time_cc3e8271",
         "type": "time",
         "version": 1,
         "name": "Time",
@@ -345,7 +348,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2626952379
+        "seed": 4090757405
       },
       {
         "id": "gain-1",
@@ -390,7 +393,7 @@
     ],
     "audio": [
       {
-        "id": "chain:a:gen-1.out>band_efe12b5e.in",
+        "id": "chain:a:gen-1.out>band_fda55b45.in",
         "from": {
           "kind": "module",
           "moduleId": "gen-1",
@@ -398,7 +401,7 @@
         },
         "to": {
           "kind": "module",
-          "moduleId": "band_efe12b5e",
+          "moduleId": "band_fda55b45",
           "port": "in"
         },
         "gainDb": 0,
@@ -406,15 +409,15 @@
         "feedback": false
       },
       {
-        "id": "chain:a:band_efe12b5e.out>comb_e152c746.in",
+        "id": "chain:a:band_fda55b45.out>comb_5c0e9e19.in",
         "from": {
           "kind": "module",
-          "moduleId": "band_efe12b5e",
+          "moduleId": "band_fda55b45",
           "port": "out"
         },
         "to": {
           "kind": "module",
-          "moduleId": "comb_e152c746",
+          "moduleId": "comb_5c0e9e19",
           "port": "in"
         },
         "gainDb": 0,
@@ -422,15 +425,15 @@
         "feedback": false
       },
       {
-        "id": "chain:a:comb_e152c746.out>time_351ffcce.in",
+        "id": "chain:a:comb_5c0e9e19.out>time_cc3e8271.in",
         "from": {
           "kind": "module",
-          "moduleId": "comb_e152c746",
+          "moduleId": "comb_5c0e9e19",
           "port": "out"
         },
         "to": {
           "kind": "module",
-          "moduleId": "time_351ffcce",
+          "moduleId": "time_cc3e8271",
           "port": "in"
         },
         "gainDb": 0,
@@ -438,10 +441,10 @@
         "feedback": false
       },
       {
-        "id": "chain:a:time_351ffcce.out>gain-1.in",
+        "id": "chain:a:time_cc3e8271.out>gain-1.in",
         "from": {
           "kind": "module",
-          "moduleId": "time_351ffcce",
+          "moduleId": "time_cc3e8271",
           "port": "out"
         },
         "to": {
@@ -470,11 +473,11 @@
     ],
     "modulation": [
       {
-        "id": "m:agitation_dab4ebeb>band_efe12b5e.freq",
-        "sourceId": "agitation_dab4ebeb",
+        "id": "m:agitation_695e0a03>band_fda55b45.freq",
+        "sourceId": "agitation_695e0a03",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "band_efe12b5e",
+          "moduleId": "band_fda55b45",
           "paramId": "freq"
         },
         "enabled": true,
@@ -491,7 +494,8 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 227482809,
+        "lanes": null,
+        "seed": 4273280058,
         "phase": 0,
         "rateScale": 1
       }
@@ -499,14 +503,14 @@
   },
   "snapshots": [
     {
-      "id": "psnap_56e9d8b8",
+      "id": "psnap_7d050313",
       "name": "Dark drone",
-      "createdAt": 1796096665532,
+      "createdAt": 1796104672469,
       "channels": 2,
       "graph": {
         "modules": [
           {
-            "id": "agitation_dab4ebeb",
+            "id": "agitation_695e0a03",
             "type": "agitation",
             "version": 1,
             "name": "Drift",
@@ -528,7 +532,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 1700632529
+            "seed": 2013715735
           },
           {
             "id": "gen-1",
@@ -632,7 +636,7 @@
             "seed": 1375190619
           },
           {
-            "id": "band_efe12b5e",
+            "id": "band_fda55b45",
             "type": "band",
             "version": 1,
             "name": "Band",
@@ -666,10 +670,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2278158598
+            "seed": 305388459
           },
           {
-            "id": "comb_e152c746",
+            "id": "comb_5c0e9e19",
             "type": "comb",
             "version": 1,
             "name": "Comb",
@@ -696,10 +700,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2522078926
+            "seed": 2842999378
           },
           {
-            "id": "time_351ffcce",
+            "id": "time_cc3e8271",
             "type": "time",
             "version": 1,
             "name": "Time",
@@ -745,7 +749,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2626952379
+            "seed": 4090757405
           },
           {
             "id": "gain-1",
@@ -790,7 +794,7 @@
         ],
         "audio": [
           {
-            "id": "chain:a:gen-1.out>band_efe12b5e.in",
+            "id": "chain:a:gen-1.out>band_fda55b45.in",
             "from": {
               "kind": "module",
               "moduleId": "gen-1",
@@ -798,7 +802,7 @@
             },
             "to": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "in"
             },
             "gainDb": 0,
@@ -806,15 +810,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:band_efe12b5e.out>comb_e152c746.in",
+            "id": "chain:a:band_fda55b45.out>comb_5c0e9e19.in",
             "from": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "in"
             },
             "gainDb": 0,
@@ -822,15 +826,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:comb_e152c746.out>time_351ffcce.in",
+            "id": "chain:a:comb_5c0e9e19.out>time_cc3e8271.in",
             "from": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "time_351ffcce",
+              "moduleId": "time_cc3e8271",
               "port": "in"
             },
             "gainDb": 0,
@@ -838,10 +842,10 @@
             "feedback": false
           },
           {
-            "id": "chain:a:time_351ffcce.out>gain-1.in",
+            "id": "chain:a:time_cc3e8271.out>gain-1.in",
             "from": {
               "kind": "module",
-              "moduleId": "time_351ffcce",
+              "moduleId": "time_cc3e8271",
               "port": "out"
             },
             "to": {
@@ -870,11 +874,11 @@
         ],
         "modulation": [
           {
-            "id": "m:agitation_dab4ebeb>band_efe12b5e.freq",
-            "sourceId": "agitation_dab4ebeb",
+            "id": "m:agitation_695e0a03>band_fda55b45.freq",
+            "sourceId": "agitation_695e0a03",
             "sourceOutput": 0,
             "target": {
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "paramId": "freq"
             },
             "enabled": true,
@@ -891,7 +895,8 @@
             "rangeMax": null,
             "smoothingMs": 0,
             "perChannel": false,
-            "seed": 227482809,
+            "lanes": null,
+            "seed": 4273280058,
             "phase": 0,
             "rateScale": 1
           }
@@ -899,14 +904,14 @@
       }
     },
     {
-      "id": "psnap_a7f0b826",
+      "id": "psnap_3643bde9",
       "name": "Bright bells",
-      "createdAt": 1796096665532,
+      "createdAt": 1796104672470,
       "channels": 2,
       "graph": {
         "modules": [
           {
-            "id": "agitation_dab4ebeb",
+            "id": "agitation_695e0a03",
             "type": "agitation",
             "version": 1,
             "name": "Drift",
@@ -928,7 +933,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 1700632529
+            "seed": 2013715735
           },
           {
             "id": "gen-1",
@@ -1032,7 +1037,7 @@
             "seed": 1375190619
           },
           {
-            "id": "band_efe12b5e",
+            "id": "band_fda55b45",
             "type": "band",
             "version": 1,
             "name": "Band",
@@ -1066,10 +1071,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2278158598
+            "seed": 305388459
           },
           {
-            "id": "comb_e152c746",
+            "id": "comb_5c0e9e19",
             "type": "comb",
             "version": 1,
             "name": "Comb",
@@ -1096,10 +1101,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2522078926
+            "seed": 2842999378
           },
           {
-            "id": "time_351ffcce",
+            "id": "time_cc3e8271",
             "type": "time",
             "version": 1,
             "name": "Time",
@@ -1145,7 +1150,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2626952379
+            "seed": 4090757405
           },
           {
             "id": "gain-1",
@@ -1190,7 +1195,7 @@
         ],
         "audio": [
           {
-            "id": "chain:a:gen-1.out>band_efe12b5e.in",
+            "id": "chain:a:gen-1.out>band_fda55b45.in",
             "from": {
               "kind": "module",
               "moduleId": "gen-1",
@@ -1198,7 +1203,7 @@
             },
             "to": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "in"
             },
             "gainDb": 0,
@@ -1206,15 +1211,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:band_efe12b5e.out>comb_e152c746.in",
+            "id": "chain:a:band_fda55b45.out>comb_5c0e9e19.in",
             "from": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "in"
             },
             "gainDb": 0,
@@ -1222,15 +1227,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:comb_e152c746.out>time_351ffcce.in",
+            "id": "chain:a:comb_5c0e9e19.out>time_cc3e8271.in",
             "from": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "time_351ffcce",
+              "moduleId": "time_cc3e8271",
               "port": "in"
             },
             "gainDb": 0,
@@ -1238,10 +1243,10 @@
             "feedback": false
           },
           {
-            "id": "chain:a:time_351ffcce.out>gain-1.in",
+            "id": "chain:a:time_cc3e8271.out>gain-1.in",
             "from": {
               "kind": "module",
-              "moduleId": "time_351ffcce",
+              "moduleId": "time_cc3e8271",
               "port": "out"
             },
             "to": {
@@ -1270,11 +1275,11 @@
         ],
         "modulation": [
           {
-            "id": "m:agitation_dab4ebeb>band_efe12b5e.freq",
-            "sourceId": "agitation_dab4ebeb",
+            "id": "m:agitation_695e0a03>band_fda55b45.freq",
+            "sourceId": "agitation_695e0a03",
             "sourceOutput": 0,
             "target": {
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "paramId": "freq"
             },
             "enabled": true,
@@ -1291,16 +1296,17 @@
             "rangeMax": null,
             "smoothingMs": 0,
             "perChannel": false,
-            "seed": 227482809,
+            "lanes": null,
+            "seed": 4273280058,
             "phase": 0,
             "rateScale": 1
           },
           {
-            "id": "m:agitation_dab4ebeb>comb_e152c746.freq",
-            "sourceId": "agitation_dab4ebeb",
+            "id": "m:agitation_695e0a03>comb_5c0e9e19.freq",
+            "sourceId": "agitation_695e0a03",
             "sourceOutput": 0,
             "target": {
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "paramId": "freq"
             },
             "enabled": true,
@@ -1317,7 +1323,8 @@
             "rangeMax": null,
             "smoothingMs": 0,
             "perChannel": false,
-            "seed": 3866344257,
+            "lanes": null,
+            "seed": 1660880793,
             "phase": 0,
             "rateScale": 1
           }
@@ -1325,14 +1332,14 @@
       }
     },
     {
-      "id": "psnap_f14a1e9e",
+      "id": "psnap_27eb331d",
       "name": "Under (adds Pitch)",
-      "createdAt": 1796096665532,
+      "createdAt": 1796104672470,
       "channels": 2,
       "graph": {
         "modules": [
           {
-            "id": "agitation_dab4ebeb",
+            "id": "agitation_695e0a03",
             "type": "agitation",
             "version": 1,
             "name": "Drift",
@@ -1354,7 +1361,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 1700632529
+            "seed": 2013715735
           },
           {
             "id": "gen-1",
@@ -1458,7 +1465,7 @@
             "seed": 1375190619
           },
           {
-            "id": "band_efe12b5e",
+            "id": "band_fda55b45",
             "type": "band",
             "version": 1,
             "name": "Band",
@@ -1492,10 +1499,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2278158598
+            "seed": 305388459
           },
           {
-            "id": "pitch_e1f67250",
+            "id": "pitch_c41022f1",
             "type": "pitch",
             "version": 1,
             "name": "Pitch",
@@ -1518,10 +1525,10 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 1671958162
+            "seed": 1430795237
           },
           {
-            "id": "comb_e152c746",
+            "id": "comb_5c0e9e19",
             "type": "comb",
             "version": 1,
             "name": "Comb",
@@ -1548,7 +1555,7 @@
             "state": null,
             "assets": {},
             "snapshots": [],
-            "seed": 2522078926
+            "seed": 2842999378
           },
           {
             "id": "gain-1",
@@ -1593,7 +1600,7 @@
         ],
         "audio": [
           {
-            "id": "chain:a:gen-1.out>band_efe12b5e.in",
+            "id": "chain:a:gen-1.out>band_fda55b45.in",
             "from": {
               "kind": "module",
               "moduleId": "gen-1",
@@ -1601,7 +1608,7 @@
             },
             "to": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "in"
             },
             "gainDb": 0,
@@ -1609,15 +1616,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:band_efe12b5e.out>pitch_e1f67250.in",
+            "id": "chain:a:band_fda55b45.out>pitch_c41022f1.in",
             "from": {
               "kind": "module",
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "pitch_e1f67250",
+              "moduleId": "pitch_c41022f1",
               "port": "in"
             },
             "gainDb": 0,
@@ -1625,15 +1632,15 @@
             "feedback": false
           },
           {
-            "id": "chain:a:pitch_e1f67250.out>comb_e152c746.in",
+            "id": "chain:a:pitch_c41022f1.out>comb_5c0e9e19.in",
             "from": {
               "kind": "module",
-              "moduleId": "pitch_e1f67250",
+              "moduleId": "pitch_c41022f1",
               "port": "out"
             },
             "to": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "in"
             },
             "gainDb": 0,
@@ -1641,10 +1648,10 @@
             "feedback": false
           },
           {
-            "id": "chain:a:comb_e152c746.out>gain-1.in",
+            "id": "chain:a:comb_5c0e9e19.out>gain-1.in",
             "from": {
               "kind": "module",
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "port": "out"
             },
             "to": {
@@ -1673,11 +1680,11 @@
         ],
         "modulation": [
           {
-            "id": "m:agitation_dab4ebeb>band_efe12b5e.freq",
-            "sourceId": "agitation_dab4ebeb",
+            "id": "m:agitation_695e0a03>band_fda55b45.freq",
+            "sourceId": "agitation_695e0a03",
             "sourceOutput": 0,
             "target": {
-              "moduleId": "band_efe12b5e",
+              "moduleId": "band_fda55b45",
               "paramId": "freq"
             },
             "enabled": true,
@@ -1694,16 +1701,17 @@
             "rangeMax": null,
             "smoothingMs": 0,
             "perChannel": false,
-            "seed": 227482809,
+            "lanes": null,
+            "seed": 4273280058,
             "phase": 0,
             "rateScale": 1
           },
           {
-            "id": "m:agitation_dab4ebeb>comb_e152c746.freq",
-            "sourceId": "agitation_dab4ebeb",
+            "id": "m:agitation_695e0a03>comb_5c0e9e19.freq",
+            "sourceId": "agitation_695e0a03",
             "sourceOutput": 0,
             "target": {
-              "moduleId": "comb_e152c746",
+              "moduleId": "comb_5c0e9e19",
               "paramId": "freq"
             },
             "enabled": true,
@@ -1720,7 +1728,8 @@
             "rangeMax": null,
             "smoothingMs": 0,
             "perChannel": false,
-            "seed": 3866344257,
+            "lanes": null,
+            "seed": 1660880793,
             "phase": 0,
             "rateScale": 1
           }
@@ -1734,7 +1743,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 3064943287,
+    "masterSeed": 2099380233,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.4,

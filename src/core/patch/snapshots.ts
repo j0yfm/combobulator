@@ -62,6 +62,7 @@ export function captureModuleSnapshot(doc: PatchDocument, moduleId: ModuleId, na
     state: clone(m.state),
     modulation: clone(doc.graph.modulation.filter((c) => c.target.moduleId === moduleId)),
     assets: clone(m.assets),
+    ...(m.lanes ? { lanes: clone(m.lanes) } : {}),
   };
   return { doc: touch(doc, { graph: updateModule(doc.graph, moduleId, (x) => ({ ...x, snapshots: [...x.snapshots, snap] })) }), id };
 }
@@ -100,7 +101,10 @@ export function applyModuleSnapshot(
     params[spec.id] = v === undefined ? (m.params[spec.id] ?? spec.default) : sanitizeValue(spec, v);
   }
   const assets = snap.assets ? { ...m.assets, ...clone(snap.assets) } : m.assets;
-  let graph: PatchGraph = updateModule(doc.graph, moduleId, (x) => ({ ...x, config, params, state: clone(snap.state), assets }));
+  let graph: PatchGraph = updateModule(doc.graph, moduleId, (x) => {
+    const { lanes: _old, ...rest } = x;
+    return { ...rest, config, params, state: clone(snap.state), assets, ...(snap.lanes ? { lanes: clone(snap.lanes) } : {}) };
+  });
   if (graph.modules.find((x) => x.id === moduleId)!.config !== m.config) {
     const v = validateAudioGraph(graph, registry);
     if (!v.ok) throw new CommandError(`Can't recall "${snap.name}": ${v.message}`, v.reason);

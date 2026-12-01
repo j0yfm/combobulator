@@ -52,7 +52,11 @@ const PARAMS = [
   decibelParam({ id: 'gain', label: 'Gain', min: -60, max: 12, default: 0, description: 'Output level' }),
 ];
 
+/** Parameters the kernel reads per channel (M6): per-channel offsets and channel-scoped modulation. */
+export const COMB_CHANNEL_PARAMS: ReadonlySet<string> = new Set(['freq', 'gain', 'decay', 'damping', 'structure', 'mix']);
+
 export const combDescriptor: ModuleDescriptor = {
+  channelParams: (id) => COMB_CHANNEL_PARAMS.has(id),
   type: 'comb',
   version: 1,
   displayName: 'Comb',

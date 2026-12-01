@@ -3,6 +3,7 @@
  * store's current document, commit the result (undoable) and turn
  * CommandErrors into notices instead of exceptions.
  */
+import type { ChannelMapSpec } from '../types/channels.ts';
 import type { AudioConnectionId, JsonObject, ModConnectionId, ModuleId } from '../types/common.ts';
 import type { ModTarget } from '../types/modulation.ts';
 import type { ModSettingsPatch } from '../core/modulation/connection.ts';
@@ -225,6 +226,10 @@ export function createActions(store: PatchStore, registry: DescriptorRegistry, n
       attempt((d) => cmd.updateModulation(d, registry, id, patch), { coalesceKey: `mod:${id}:${Object.keys(patch).sort().join(',')}` }),
     setAutoRoute: (on: boolean) => attempt((d) => cmd.setAutoRoute(d, registry, on)),
     setChannels: (n: number) => attempt((d) => cmd.setChannels(d, n)),
+    setOutputs: (n: number | null) => attempt((d) => cmd.setOutputs(d, n)),
+    setChannelLabel: (ch: number, label: string) => attempt((d) => cmd.setChannelLabel(d, ch, label), { coalesceKey: `label:${ch}` }),
+    setChannelMap: (which: 'input' | 'output', map: ChannelMapSpec) => attempt((d) => cmd.setChannelMap(d, which, map)),
+    setLaneOffsets: (id: ModuleId, paramId: string, offsets: readonly number[] | null) => attempt((d) => cmd.setLaneOffsets(d, registry, id, paramId, offsets), { coalesceKey: `lanes:${id}:${paramId}` }),
     renamePatch: (name: string) => attempt((d) => cmd.renamePatch(d, name), { coalesceKey: 'patch-name' }),
     undo: () => store.undo(),
     redo: () => store.redo(),

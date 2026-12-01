@@ -401,3 +401,23 @@ This isn't one of the instrument's modules. It exists to verify the engine and i
 - **Waveform switch:** 5 ms linear crossfade between the old and new waveform, so an enum parameter doesn't click.
 - **Level:** dB parameter (−60 = silence), smoothed linearly in dB, converted per sample.
 - **State:** phase is serialisable.
+
+## 17. Per-channel values and the Channels module ✅ M6
+
+- **Per-channel value of a parameter:**
+  - The lane value is `fromSpace(space(shared effective) + d_lane)`, with `space` = log2 for octave-domain parameters (frequency, time) and identity otherwise.
+  - `d_lane` is the difference between the lane's modulated value (shared accumulators plus the lane's own accumulators plus its static offset, in normalised units) and the shared modulated value. It is smoothed per quantum with τ = 8 ms.
+  - Audio-rate reads interpolate `d_lane` linearly across the quantum (ratio interpolation for log parameters).
+  - Discrete parameters round. Results are clamped to the parameter range.
+  - Measured:
+    - Gen gain offsets land within 0.2 dB of the mapped value
+    - a Pitch shift offset of +110 Hz measures 440 Hz on that channel with 330 Hz on the other
+    - Comb per-channel tuning rings at 200 Hz and 300 Hz on two channels
+    - live offset changes are smoothed (max step < 0.08)
+- **Channel-scoped modulation:** selected channels only, measured at less than 0.2 dB of movement on the others. Independent per-channel instances measure envelope correlations below 0.8 between channels (a shared instance gives 0.999 or more), and they reproduce exactly from the patch.
+- **Channels placement:**
+  - Fold gain is 1/√k (fold), 1/k (average) or 1 (sum) for a source made of k lanes.
+  - Ring position of source k: `Spread · k · M / K + Rotate · M` (in lanes, wrapping), with an equal-power split `cos(πf/2)`, `sin(πf/2)` between the two neighbouring lanes.
+  - Each placement keeps unit power per copy (tested for every layout, K ∈ {1,2,3,8,16}, M ∈ {1,…,32}).
+  - Halfway between two channels both sit 3 dB down and the power sum is kept (measured within 1%).
+  - A fast modulated rotation across 8 channels gives max step < 0.1 (no clicks).

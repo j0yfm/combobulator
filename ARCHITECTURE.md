@@ -273,7 +273,7 @@ The UI draws only what the engine reports: the glowing dot on a modulated contro
 - **Combine policies** other than sum (max, multiply, crossfade) [Ref §13.5 "future"].
 - Peak's audio-sidechain, module-event and modulation-threshold triggers (see DSP_NOTES §12).
 
-## 8. Multichannel [Spec §11; Ref §1.4, §17]
+## 8. Multichannel [Spec §11; Ref §1.4, §17] ✅ M6 (see §27 for what was built)
 
 - **Engine bus width N**, set per patch: presets 1, 2, 4, 6, 8, 16, 24, 32, or any value from 1 to 32.
 - `AudioWorkletNode({ outputChannelCount: [N] })`, with `channelInterpretation: 'discrete'` everywhere.
@@ -644,3 +644,75 @@ Snapshots are pure commands over `PatchDocument`, like the M1B commands. Every c
   - *Module:* module snapshots (with import/export and morph →), the parameter list with locks and selection, "⚄ Module", "⚄ Selected" and "skip in patch"
   - *Randomise:* intensity, seed (blank = new each time; reuse the last seed), patch and modulation-only randomisation, modulation vary/add, and which modules take part
 - Notices can carry an action (used for Undo after a delete).
+
+## 27. Milestone 6: configurable discrete multichannel
+
+### 27.1 Channel model
+- **Bus:** N discrete channels (1–32), set per patch. Presets are mono, stereo, quad, 6, 8, 16, 24 and 32, and any width in between can be typed. No speaker layout is implied anywhere. Channels are numbered, coloured from a fixed 32-colour sequence (`ui/channels.ts`) and optionally named (`audio.labels`).
+- **Hardware outputs:** `audio.outputs` is a number, or null for automatic: the bus width, at least 2, at most what the device offers.
+  - The worklet node is created once, as wide as the device (`destination.maxChannelCount`, at most 32).
+  - The number of outputs in use is a runtime setting (`output/channels`), and `destination.channelCount` is set to it with discrete interpretation.
+  - So changing outputs never rebuilds the node, never re-sends audio files, and never interrupts the sound. Node lanes beyond the count in use are written as silence.
+- **Maps:** the bus → outputs and hardware input → bus maps (`audio.outputMap` / `inputMap`) are either rules or an explicit matrix.
+  - Expansion rules: duplicate, distribute, direct. Reduction rules: fold (1/√k), average, sum.
+  - Maps are now validated on load (a malformed one resets with a warning) and synced to the engine (`EngineSync` → `setChannelMaps`). Before M6 they were stored but never applied.
+  - The rules never leave a channel unrouted. A matrix can, and the UI then names the channels that reach nothing.
+- **Schema 3:** adds `audio.outputs`, `audio.labels`, `ModuleInstance.lanes` (per-channel offsets), `ModuleSnapshot.lanes` and `ModConnection.lanes` (channel selection). Migration 2 → 3 fills the defaults. Per-channel data for parameters a module doesn't vary per channel is set aside in `extra.unknownLanes`, with a warning.
+
+### 27.2 Per-channel parameters (engine)
+- **Declaration:** `ModuleDescriptor.channelParams(id)` lists the parameters a kernel reads per channel, and it is the single source of truth for the UI, validation, the compiler and the runtime:
+  - Gen: gain
+  - Time: time, feedback, mix, gain
+  - Band: freq, width, in/out gain, tilt, shift, stretch, blur, stripe phase, mix, gain
+  - Pitch: transpose, fine, ratio, shift, mix, gain
+  - Comb: freq, decay, damping, structure, mix, gain
+  - Channels: gain, mix
+- **`ModuleParams` per-channel layer:**
+  - Lane slots are allocated only for parameters in use, and never inside `process()`.
+  - Static **offsets** are in normalised units (−1..1 of the control's travel).
+  - **Lane accumulators** take channel-scoped modulation.
+  - Per quantum, each active lane's value is recomputed with its additions. Its difference from the shared modulated value (in log2 for octave-domain parameters, otherwise physical units) is smoothed over ~8 ms and applied on top of the shared smoothed value.
+  - `laneValue(i, lane)` gives that per-quantum value. `buffer(i, lane)` gives a per-sample buffer interpolated across the quantum: multiplicative for log parameters, additive otherwise, clamped to the range.
+  - Parameters with no per-channel activity cost nothing extra.
+- **Kernels** read those parameters inside their lane loop. Notes per module:
+  - Time: the delay clock (tape glide, jump crossfade) is shared, so per-channel time is a scale of that clock.
+  - Band: the gain curve is rebuilt per lane only when a curve parameter differs per channel.
+  - Pitch: the ratio and shift are set per lane before each lane runs.
+- **Commands and sync:** `setLaneOffsets` (refused for parameters not varied per channel) → `EngineSync` → `AudioEngine.setLaneOffsets` → `param/lanes`, which needs no recompile. Offsets also travel in the compiled plan (`CompiledModule.lanes`). Module snapshots capture offsets, and morphs interpolate them linearly per channel.
+
+### 27.3 Channel-scoped modulation
+- `ModConnection.lanes` limits a connection to selected channels; null means all channels, acting on the shared value as before.
+- `perChannel` gives each channel its own instance of the modulator: its own seed (`seed ^ hash(channel)`), phase and timing, so with Agitation each channel follows its own random path. The modulator interface already passes `lane` to `createConnectionState`.
+- **Runtime:** a scoped connection writes the per-lane accumulators of the selected lanes instead of the shared ones, with its own per-lane smoothing and a shared fade gain. `#refreshLaneTargets` tells each destination which parameters receive scoped modulation, and clears the ones that no longer do.
+- Scope only applies to parameters the destination reads per channel. Elsewhere the connection acts on the shared value, so nothing is silently lost.
+
+### 27.4 Channels module (new)
+`src/modules/processors/channels/`: explicit mapping inside the graph, a utility added beyond the Module Reference's list. It works in four stages:
+1. **Fold:** the N bus lanes go to K sources (Inputs), where bus lane i joins source i mod K using fold, average or sum. Every lane reaches a source.
+2. **Place:** the sources go onto the first M lanes (Outputs) by one of four layouts: ring (spaced by Spread), duplicate, distribute or direct. Lanes ≥ M are silent.
+3. **Rotate:** a continuous, audio-rate, modulatable rotation with equal-power crossfades, wrapping around the M lanes.
+4. **Output:** per-channel gain and mix.
+
+The placement is evaluated per quantum and interpolated per sample. Placement math lives in `placement.ts`, a pure module used by both the kernel and the view, which draws the source × output grid and live input/output levels per channel.
+
+The four layouts cover these mappings:
+- mono → stereo or many
+- stereo → mono, stereo or many
+- many → stereo
+- many → many
+- moving distributions
+
+### 27.5 UI
+- **Top bar:** a quick bus selector, and an "N→M" button that opens the **Channels panel**. The panel has:
+  - bus presets and a custom width
+  - outputs (auto or a number, with what the device offers)
+  - live output activity
+  - the bus → outputs and input → bus maps (rules with a plain-language summary, or a click-to-edit matrix, with unrouted channels named)
+  - channel labels with colours
+- **Module cards:** a collapsed "per channel ▸" line. Opened, it shows the parameter, one bar per channel (drag to set, double-click to reset), the patterns ramp, alternate, random, solo and invert, a depth and a focus channel. Bars show the value each channel actually gets.
+- **Modulation connection editor:** channel chips (all, or a selection) and "independent per channel", shown only for per-channel destinations on buses wider than 1.
+- **Visualisation:**
+  - module meters were already per channel
+  - Viz shows up to 16 channels side by side and isolates any of 1–32
+  - the Channels module shows levels per channel
+- **Test hook:** `__atelierEngineOn(platform, channels)` creates a second engine on a supplied platform (an OfflineAudioContext), so the browser test can verify the real worklet above the sound card's channel count.

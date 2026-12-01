@@ -260,3 +260,39 @@ test('multichannel hardware: outputs above 2 lanes configure the destination as 
   assert.equal(d.channelInterpretation, 'discrete');
   await engine.shutdown();
 });
+
+test('M6 outputs: the node is as wide as the device; the number in use follows the bus (auto) or the patch, with no rebuild', async () => {
+  const fake = fakePlatform({ maxChannelCount: 8 });
+  const engine = new AudioEngine({ workletUrl: URL, platform: fake.platform, registry: descriptorRegistry, channels: 2 });
+  await engine.init();
+  const node = fake.node();
+  const d = fake.contexts[0]!.destination;
+  const lastCount = () => [...node.sent].reverse().find((c) => c.type === 'output/channels') as { count: number } | undefined;
+  assert.equal(engine.getStatus().maxHardwareChannels, 8);
+  assert.equal(engine.getStatus().hardwareOutputChannels, 2);
+  assert.equal(lastCount()?.count, 2);
+  engine.setChannels(16); // auto: min(16, device 8)
+  assert.equal(engine.getStatus().hardwareOutputChannels, 8);
+  assert.equal(d.channelCount, 8);
+  assert.equal(lastCount()?.count, 8);
+  engine.setOutputChannels(4); // explicit
+  assert.equal(engine.getStatus().hardwareOutputChannels, 4);
+  assert.equal(d.channelCount, 4);
+  engine.setOutputChannels(32); // more than the device: clamped
+  assert.equal(engine.getStatus().hardwareOutputChannels, 8);
+  engine.setChannels(1);
+  engine.setOutputChannels(null); // auto with a mono bus still uses 2 outputs (duplicated)
+  assert.equal(engine.getStatus().hardwareOutputChannels, 2);
+  assert.equal(fake.contexts[0]!.nodes.length, 1, 'never rebuilt');
+  await engine.shutdown();
+});
+
+test('M6 outputs: a stereo-only device caps everything at 2 and the map folds the bus', async () => {
+  const fake = fakePlatform({ maxChannelCount: 2 });
+  const engine = new AudioEngine({ workletUrl: URL, platform: fake.platform, registry: descriptorRegistry, channels: 8 });
+  await engine.init();
+  assert.equal(engine.getStatus().hardwareOutputChannels, 2);
+  engine.setOutputChannels(6);
+  assert.equal(engine.getStatus().hardwareOutputChannels, 2);
+  await engine.shutdown();
+});

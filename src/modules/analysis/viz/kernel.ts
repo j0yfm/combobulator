@@ -21,7 +21,8 @@ const P_CHANNEL = 1;
 const P_TIMEBASE = 2;
 const P_TRIGGER = 3;
 const P_SMOOTHING = 4;
-const MAX_C = 8;
+/** Channels shown side by side in 'all' mode (frames grow with it; single channels go up to 32). */
+const MAX_C = 16;
 
 export class VizKernel implements DspKernel {
   readonly latencyFrames = 0;

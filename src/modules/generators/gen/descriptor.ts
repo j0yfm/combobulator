@@ -166,7 +166,11 @@ function randomizeGen(ctx: RandomizeContext): Record<string, number> {
   return out;
 }
 
+/** Parameters the kernel reads per channel (M6): per-channel offsets and channel-scoped modulation. */
+export const GEN_CHANNEL_PARAMS: ReadonlySet<string> = new Set(['gain']);
+
 export const genDescriptor: ModuleDescriptor = {
+  channelParams: (id) => GEN_CHANNEL_PARAMS.has(id),
   type: 'gen',
   version: 1,
   displayName: 'Gen',

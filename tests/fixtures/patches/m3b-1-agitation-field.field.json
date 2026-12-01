@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 2,
-  "id": "patch_676a1699",
+  "schemaVersion": 3,
+  "id": "patch_e9b21bc7",
   "name": "M3B example 1: Agitation field (seeded, six independent destinations)",
-  "createdAt": 1796096665525,
-  "modifiedAt": 1796096665526,
-  "appVersion": "0.7.0",
+  "createdAt": 1796104672461,
+  "modifiedAt": 1796104672462,
+  "appVersion": "0.8.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -17,12 +17,14 @@
       "kind": "auto",
       "expansion": "duplicate",
       "reduction": "fold"
-    }
+    },
+    "outputs": null,
+    "labels": []
   },
   "graph": {
     "modules": [
       {
-        "id": "agitation_09e31981",
+        "id": "agitation_544fbabe",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -44,7 +46,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 2082595424
+        "seed": 2997841345
       },
       {
         "id": "gen-1",
@@ -222,8 +224,8 @@
     ],
     "modulation": [
       {
-        "id": "m:agitation_09e31981>gen-1.component[0].freq",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gen-1.component[0].freq",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -243,13 +245,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 169152270,
+        "lanes": null,
+        "seed": 2678230371,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_09e31981>gen-1.component[1].ratio",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gen-1.component[1].ratio",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -269,13 +272,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3048519414,
+        "lanes": null,
+        "seed": 2281573897,
         "phase": 0,
         "rateScale": 0.5
       },
       {
-        "id": "m:agitation_09e31981>gen-1.component[2].amp",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gen-1.component[2].amp",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -295,13 +299,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2926790848,
+        "lanes": null,
+        "seed": 2742648255,
         "phase": 0.5,
         "rateScale": 2
       },
       {
-        "id": "m:agitation_09e31981>gen-1.spread",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gen-1.spread",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -321,13 +326,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3866619126,
+        "lanes": null,
+        "seed": 3885172681,
         "phase": 0,
         "rateScale": 0.25
       },
       {
-        "id": "m:agitation_09e31981>gain-1.balance",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gain-1.balance",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -347,13 +353,14 @@
         "rangeMax": null,
         "smoothingMs": 80,
         "perChannel": false,
-        "seed": 184042328,
+        "lanes": null,
+        "seed": 1474410415,
         "phase": 0,
         "rateScale": 1.5
       },
       {
-        "id": "m:agitation_09e31981>gain-1.gain",
-        "sourceId": "agitation_09e31981",
+        "id": "m:agitation_544fbabe>gain-1.gain",
+        "sourceId": "agitation_544fbabe",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -373,7 +380,8 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1563755303,
+        "lanes": null,
+        "seed": 2075580466,
         "phase": 0,
         "rateScale": 1
       }
@@ -386,7 +394,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 2529055701,
+    "masterSeed": 2963419893,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

@@ -103,6 +103,11 @@ export interface ModuleDescriptor {
    * randomiser uses each ParamSpec's randomisation constraints.
    */
   randomize?(ctx: RandomizeContext): Partial<ParamValues>;
+  /**
+   * Parameters the kernel reads per channel (laneValue / buffer(i, lane)), so they
+   * can take per-channel offsets and channel-scoped modulation (M6).
+   */
+  channelParams?(paramId: string): boolean;
 
   /**
    * On/off switches paired with the level they gate (Gen's component on + amp,

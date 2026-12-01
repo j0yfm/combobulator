@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 2,
-  "id": "patch_c109aadc",
+  "schemaVersion": 3,
+  "id": "patch_46b72a9d",
   "name": "M3 test 3: modulated modulator (Control → Agitation rate → Gen)",
-  "createdAt": 1796096665525,
-  "modifiedAt": 1796096665525,
-  "appVersion": "0.7.0",
+  "createdAt": 1796104672459,
+  "modifiedAt": 1796104672461,
+  "appVersion": "0.8.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -17,12 +17,14 @@
       "kind": "auto",
       "expansion": "duplicate",
       "reduction": "fold"
-    }
+    },
+    "outputs": null,
+    "labels": []
   },
   "graph": {
     "modules": [
       {
-        "id": "control_06c1a41e",
+        "id": "control_08e159a0",
         "type": "control",
         "version": 1,
         "name": "Control",
@@ -42,10 +44,10 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3430506065
+        "seed": 3179930608
       },
       {
-        "id": "agitation_90c90658",
+        "id": "agitation_786d8310",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -67,7 +69,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 3807322343
+        "seed": 2813403489
       },
       {
         "id": "gen-1",
@@ -245,11 +247,11 @@
     ],
     "modulation": [
       {
-        "id": "m:control_06c1a41e>agitation_90c90658.rate",
-        "sourceId": "control_06c1a41e",
+        "id": "m:control_08e159a0>agitation_786d8310.rate",
+        "sourceId": "control_08e159a0",
         "sourceOutput": 0,
         "target": {
-          "moduleId": "agitation_90c90658",
+          "moduleId": "agitation_786d8310",
           "paramId": "rate"
         },
         "enabled": true,
@@ -266,13 +268,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2610124667,
+        "lanes": null,
+        "seed": 3449818147,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_90c90658>gen-1.component[0].freq",
-        "sourceId": "agitation_90c90658",
+        "id": "m:agitation_786d8310>gen-1.component[0].freq",
+        "sourceId": "agitation_786d8310",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -292,7 +295,8 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2471810429,
+        "lanes": null,
+        "seed": 3915259595,
         "phase": 0,
         "rateScale": 1
       }
@@ -305,7 +309,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 2289260674,
+    "masterSeed": 3208376231,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

@@ -34,6 +34,13 @@ export function HelpPanel({ onClose }: { onClose: () => void }) {
         <li><b>States › Module</b>: snapshots of one module (export/import as files), 🔒 locks, randomise the module or only ticked parameters.</li>
         <li><b>States › Randomise</b>: intensity, seed (the same seed from the same state repeats a result), which modules take part, modulation. Every randomise is one undo step.</li>
       </ul>
+      <h2>Channels</h2>
+      <ul>
+        <li>The bus has 1–32 discrete channels (no speaker layout assumed). <b>N→M</b> in the top bar opens the Channels panel: width, outputs, how the bus folds onto your outputs (rules or a matrix), labels.</li>
+        <li><b>per channel ▸</b> on a card gives channels their own values for some parameters (drag the bars, or use a pattern).</li>
+        <li>On a modulation connection, pick the channels it reaches, or make it <b>independent per channel</b> (each channel its own random path).</li>
+        <li>The <b>Channels</b> module folds, spreads, rotates and remaps channels inside the patch.</li>
+      </ul>
       <h2>Keys</h2>
       <ul>
         <li><b>Esc</b> panic (instant silence; also stops a morph) · <b>Ctrl+S</b> save · <b>Ctrl+Z</b> undo · <b>Ctrl+Shift+Z / Ctrl+Y</b> redo</li>

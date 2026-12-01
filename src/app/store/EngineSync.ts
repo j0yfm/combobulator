@@ -12,6 +12,7 @@
  *
  * Undo and redo are ordinary document changes, so they follow the same paths.
  */
+import type { ChannelMapSpec } from '../../types/channels.ts';
 import type { PatchDocument } from '../../types/patch.ts';
 import type { PatchGraph } from '../../types/graph.ts';
 import type { ModConnection } from '../../types/modulation.ts';
@@ -24,6 +25,10 @@ export interface EngineTarget {
   setBypass(moduleId: string, bypass: boolean): boolean;
   setChannels(channels: number): unknown;
   updateModulation(conn: ModConnection): void;
+  /** M6 (optional so simple fakes keep working). */
+  setChannelMaps?(maps: { input?: ChannelMapSpec; output?: ChannelMapSpec }): unknown;
+  setOutputChannels?(count: number | null): void;
+  setLaneOffsets?(moduleId: string, paramId: string, offsets: readonly number[] | null): boolean;
 }
 
 export function structureKey(doc: PatchDocument): string {
@@ -52,6 +57,8 @@ export class EngineSync {
     this.#prev = store.getDoc();
     this.#prevKey = structureKey(this.#prev);
     engine.setChannels(this.#prev.audio.channels);
+    engine.setOutputChannels?.(this.#prev.audio.outputs);
+    engine.setChannelMaps?.({ input: this.#prev.audio.inputMap, output: this.#prev.audio.outputMap });
     this.#sendGraph(this.#prev.graph);
     this.#unsubscribe = store.subscribe(() => this.#onChange());
   }
@@ -79,6 +86,16 @@ export class EngineSync {
       this.#engine.setChannels(next.audio.channels);
       this.stats.channels++;
     }
+    if (next.audio.outputs !== prev.audio.outputs) {
+      this.#engine.setOutputChannels?.(next.audio.outputs);
+      this.stats.channels++;
+    }
+    const mapsChanged = next.audio.inputMap !== prev.audio.inputMap || next.audio.outputMap !== prev.audio.outputMap;
+    if (mapsChanged && !structural && this.#engine.setChannelMaps) {
+      // Recompiles with the new maps (the engine fades edges through the change).
+      this.#engine.setChannelMaps({ input: next.audio.inputMap, output: next.audio.outputMap });
+      this.stats.graph++;
+    } else if (mapsChanged) this.#engine.setChannelMaps?.({ input: next.audio.inputMap, output: next.audio.outputMap });
     if (structural) {
       this.#sendGraph(next.graph, this.#store.hint?.graphFadeMs);
       return;
@@ -100,6 +117,17 @@ export class EngineSync {
       if (old.bypass !== m.bypass) {
         this.#engine.setBypass(m.id, m.bypass);
         this.stats.bypass++;
+      }
+      if (old.lanes !== m.lanes && this.#engine.setLaneOffsets) {
+        const ids = new Set([...Object.keys(old.lanes ?? {}), ...Object.keys(m.lanes ?? {})]);
+        for (const id of ids) {
+          const a = old.lanes?.[id];
+          const b = m.lanes?.[id];
+          if (a !== b) {
+            this.#engine.setLaneOffsets(m.id, id, b ?? null);
+            this.stats.params++;
+          }
+        }
       }
       if (old.params !== m.params) {
         for (const [k, v] of Object.entries(m.params)) {

@@ -17,6 +17,7 @@ import { LibraryController } from './library.ts';
 import { MorphController } from './morph.ts';
 import { notify } from '../ui/notices.ts';
 import { TopBar, type SidePanel } from '../ui/panels/TopBar.tsx';
+import { ChannelsPanel } from '../ui/panels/ChannelsPanel.tsx';
 import { Workspace } from '../ui/workspace/Workspace.tsx';
 import { EnginePanel } from '../ui/panels/EnginePanel.tsx';
 import { HelpPanel } from '../ui/panels/HelpPanel.tsx';
@@ -121,6 +122,7 @@ export function App() {
         </ErrorBoundary>
       </main>
       {panel === 'patches' && <PatchBrowser doc={snap.doc} library={library} actions={actions} onClose={() => setPanel(null)} />}
+      {panel === 'channels' && <ChannelsPanel doc={snap.doc} engine={engine} actions={actions} onClose={() => setPanel(null)} />}
       {panel === 'states' && <StatesPanel doc={snap.doc} registry={descriptorRegistry} actions={actions} morph={morph} library={library} onClose={() => setPanel(null)} />}
       {helpOpen && <HelpPanel onClose={() => setHelpOpen(false)} />}
       <Notices />

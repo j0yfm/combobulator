@@ -1,4 +1,5 @@
 /** Graph and patch serialisation and restoration. */
+import { PATCH_SCHEMA_VERSION } from '../../src/types/patch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ModuleId } from '../../src/types/common.ts';
@@ -37,7 +38,7 @@ test('round trip preserves compiled audio behaviour (same compiled plan)', () =>
 test('the file format is human-readable and versioned', () => {
   const text = serializePatch(defaultPatch(R));
   assert.match(text, /"format": "atelier-field\/patch"/);
-  assert.match(text, /"schemaVersion": 2/);
+  assert.match(text, new RegExp(`"schemaVersion": ${PATCH_SCHEMA_VERSION}`));
   assert.match(text, /\n {2}"graph"/, 'pretty-printed');
 });
 
@@ -89,7 +90,7 @@ test('migration: schema 0 (no autoRoute) upgrades step by step to the current sc
   raw.schemaVersion = 0;
   delete raw.settings;
   const { doc } = parsePatch(raw, R);
-  assert.equal(doc.schemaVersion, 2);
+  assert.equal(doc.schemaVersion, PATCH_SCHEMA_VERSION);
   assert.equal(doc.settings.autoRoute, true);
 });
 

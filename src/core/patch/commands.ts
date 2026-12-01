@@ -11,7 +11,7 @@ import { createModConnection, modConnectionId, sanitizeModConnection, type ModSe
 import { validateModConnection } from '../modulation/graph.ts';
 import type { AudioConnection, AudioEndpoint, ModuleInstance, PatchGraph } from '../../types/graph.ts';
 import type { AssetRef, PatchDocument } from '../../types/patch.ts';
-import { MAX_ENGINE_CHANNELS } from '../../types/channels.ts';
+import { MAX_ENGINE_CHANNELS, type ChannelMapSpec } from '../../types/channels.ts';
 import type { DescriptorRegistry } from '../graph/registry.ts';
 import {
   CHAIN_PREFIX,
@@ -293,4 +293,45 @@ export function updateModulation(doc: PatchDocument, registry: DescriptorRegistr
     if (!v.ok) throw new CommandError(v.message, v.reason);
   }
   return touch(doc, { ...doc.graph, modulation: doc.graph.modulation.map((c) => (c.id === id ? next : c)) });
+}
+
+/* ------------------------------ M6: channels ------------------------------ */
+
+/** Hardware outputs to use: a count (clamped later to the device) or null for automatic. */
+export function setOutputs(doc: PatchDocument, outputs: number | null): PatchDocument {
+  const v = outputs === null ? null : Math.max(1, Math.min(MAX_ENGINE_CHANNELS, Math.round(outputs)));
+  return { ...doc, audio: { ...doc.audio, outputs: v }, modifiedAt: Date.now() };
+}
+
+/** Name one bus channel ("" clears it). */
+export function setChannelLabel(doc: PatchDocument, channel: number, label: string): PatchDocument {
+  if (channel < 0 || channel >= MAX_ENGINE_CHANNELS) return doc;
+  const labels = [...doc.audio.labels];
+  while (labels.length <= channel) labels.push('');
+  labels[channel] = label.slice(0, 24);
+  while (labels.length && !labels[labels.length - 1]) labels.pop();
+  return { ...doc, audio: { ...doc.audio, labels }, modifiedAt: Date.now() };
+}
+
+/** Replace the input or output channel map. */
+export function setChannelMap(doc: PatchDocument, which: 'input' | 'output', map: ChannelMapSpec): PatchDocument {
+  return { ...doc, audio: { ...doc.audio, [which === 'input' ? 'inputMap' : 'outputMap']: map }, modifiedAt: Date.now() };
+}
+
+/**
+ * Per-channel offsets for one parameter (normalised −1..1 per channel), or null to
+ * clear them. Refused for parameters the module doesn't vary per channel.
+ */
+export function setLaneOffsets(doc: PatchDocument, registry: DescriptorRegistry, moduleId: ModuleId, paramId: string, offsets: readonly number[] | null): PatchDocument {
+  const m = doc.graph.modules.find((x) => x.id === moduleId);
+  if (!m) throw new Error(`No module ${moduleId}`);
+  const desc = registry.get(m.type);
+  if (!desc?.channelParams?.(paramId)) throw new Error(`${m.name} doesn't vary "${paramId}" per channel`);
+  const lanes = { ...(m.lanes ?? {}) };
+  const clean = offsets ? offsets.slice(0, MAX_ENGINE_CHANNELS).map((v) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0)) : null;
+  if (clean && clean.some((v) => v !== 0)) lanes[paramId] = clean;
+  else delete lanes[paramId];
+  const { lanes: _drop, ...rest } = m;
+  const next: ModuleInstance = Object.keys(lanes).length ? { ...rest, lanes } : rest;
+  return { ...doc, graph: { ...doc.graph, modules: doc.graph.modules.map((x) => (x.id === moduleId ? next : x)) }, modifiedAt: Date.now() };
 }

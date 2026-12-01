@@ -1,7 +1,7 @@
 {
   "name": "combobulator",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Browser-based modular experimental audio laboratory (static site, AudioWorklet engine).",
   "type": "module",
   "engines": {

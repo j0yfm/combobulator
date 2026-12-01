@@ -118,6 +118,13 @@ class Conn {
   dying = false;
   /** Last reported value (units of the span, × fade gain), for the UI. */
   shown = 0;
+  // Channel scope (M6): selected lanes, optionally an independent instance per lane.
+  scoped = false;
+  perLane = false;
+  mask = new Uint8Array(32);
+  laneStates: unknown[] = [];
+  laneY = new Float64Array(32);
+  lanePrimed = new Uint8Array(32);
   /** Last native source value of this instance (before shaping). */
   raw = 0;
 
@@ -242,7 +249,9 @@ export class ModulationRuntime {
   update(conn: ModConnection): boolean {
     const c = this.#planConns.find((x) => x.id === conn.id);
     if (!c) return false;
+    const wasScoped = c.scoped;
     this.#configure(c, conn);
+    if (wasScoped !== c.scoped || c.scoped) this.#refreshLaneTargets();
     return true;
   }
 
@@ -250,6 +259,20 @@ export class ModulationRuntime {
     c.c = conn;
     const spec = c.target.params.layout.specs[c.paramIndex]!;
     c.spec = spec;
+    // Channel scope: only for parameters the destination's kernel reads per lane.
+    const laneCapable = c.target.params.laneCapable[c.paramIndex] === 1;
+    const lanes = conn.lanes ?? null;
+    c.scoped = laneCapable && (conn.perChannel || (lanes !== null && lanes.length > 0));
+    c.mask.fill(lanes && lanes.length ? 0 : 1);
+    if (lanes) for (const l of lanes) if (l >= 0 && l < 32) c.mask[l] = 1;
+    const perLane = c.scoped && conn.perChannel;
+    if (perLane && (!c.perLane || c.laneStates.length === 0) && c.src) {
+      const settings: ModInstanceSettings = { phase: conn.phase, rateScale: conn.rateScale };
+      c.laneStates = Array.from({ length: 32 }, (_, l) => c.src!.kernel.createConnectionState(((conn.seed ^ Math.imul(l + 1, 0x9e3779b1)) >>> 0) as never, l, settings));
+      c.lanePrimed.fill(0);
+    }
+    if (!perLane) c.laneStates = [];
+    c.perLane = perLane;
     const { space, span } = mappingSpace(spec, conn.mapping);
     c.space = space;
     c.span = span;
@@ -282,7 +305,21 @@ export class ModulationRuntime {
       set.add(c.target);
     }
     this.#targets = [...set];
+    this.#refreshLaneTargets();
   }
+
+  /** Tell each destination which of its parameters receive channel-scoped modulation (allocates lane slots). */
+  #refreshLaneTargets(): void {
+    const per = new Map<ModHostModule, number[]>();
+    for (const c of this.#conns) {
+      if (!per.has(c.target)) per.set(c.target, []);
+      if (c.scoped) per.get(c.target)!.push(c.paramIndex);
+    }
+    for (const t of this.#laneTargets) if (!per.has(t)) t.params.setLaneModTargets([]);
+    for (const [t, idx] of per) t.params.setLaneModTargets(idx);
+    this.#laneTargets = new Set(per.keys());
+  }
+  #laneTargets = new Set<ModHostModule>();
 
   /** Module command for a modulator (Peak's trigger). Returns false if `id` isn't a source. */
   command(id: string, name: string, args: readonly number[]): boolean {
@@ -297,8 +334,10 @@ export class ModulationRuntime {
     for (const s of this.#sources.values()) if (s.preview !== undefined) s.kernel.resetConnectionState(s.preview, ((s.host.seed ^ 0x5bd1e995) >>> 0) as never);
     for (const c of this.#conns) {
       if (c.src && c.state !== undefined) c.src.kernel.resetConnectionState(c.state, c.c.seed as never);
+      if (c.src) for (let l = 0; l < c.laneStates.length; l++) c.src.kernel.resetConnectionState(c.laneStates[l], ((c.c.seed ^ Math.imul(l + 1, 0x9e3779b1)) >>> 0) as never);
       c.y = 0;
       c.primed = false;
+      c.lanePrimed.fill(0);
     }
   }
 
@@ -347,7 +386,8 @@ export class ModulationRuntime {
           }
         }
         c.raw = v;
-        this.#contribute(c, v, active, s.native);
+        if (c.scoped) this.#contributeScoped(c, s, v, active);
+        else this.#contribute(c, v, active, s.native);
       }
     }
     // Dying connections: fade out their last value (their source may be gone).
@@ -397,7 +437,76 @@ export class ModulationRuntime {
     this.#write(c, active);
   }
 
+  /** Channel-scoped connection: selected lanes only; with perLane, each lane ticks its own instance. */
+  #contributeScoped(c: Conn, s: Source, shared: number, active: number): void {
+    const conn = c.c;
+    c.gainTarget = c.enabled && !c.dying ? 1 : 0;
+    this.#advanceGain(c);
+    const L = Math.min(c.target.params.lanes, 32);
+    let first = true;
+    for (let l = 0; l < L; l++) {
+      if (c.mask[l] === 0) continue;
+      let v = shared;
+      if (c.perLane && !s.faulted) {
+        try {
+          v = s.kernel.tickConnection(c.laneStates[l], s.step);
+        } catch (e) {
+          this.#fault(s, `tick threw: ${(e as Error).message}`);
+        }
+        if (v - v !== 0) v = 0;
+      }
+      const sh = shapeSource(v, s.native, conn.polarity, conn.invert, c.curve, c.curveParam);
+      const x = c.absolute ? absoluteTarget(sh, conn.polarity, c.absLo, c.absHi) : scaleShaped(sh, conn.amount, conn.offset, c.rmin, c.rmax) * c.span;
+      if (!c.lanePrimed[l]) {
+        c.laneY[l] = x;
+        c.lanePrimed[l] = 1;
+      } else c.laneY[l] = c.smoothCoef > 0 ? x + (c.laneY[l]! - x) * c.smoothCoef : x;
+      if (first) {
+        c.y = c.laneY[l]!;
+        first = false;
+      }
+      this.#writeLane(c, l, c.laneY[l]!, active);
+    }
+    c.shown = c.absolute ? c.y * c.gain : c.span !== 0 ? (c.y * c.gain) / c.span : 0;
+  }
+
+  #writeLane(c: Conn, lane: number, y: number, active: number): void {
+    const p = c.target.params;
+    const slot = p.laneSlotOf[c.paramIndex]!;
+    if (slot < 0) return;
+    const j = slot * 32 + lane;
+    const g = c.gain * active;
+    if (c.absolute) {
+      const w = c.weight * g;
+      p.laneAbsSum[j] = p.laneAbsSum[j]! + w * y;
+      p.laneAbsW[j] = p.laneAbsW[j]! + w;
+      return;
+    }
+    const val = y * g;
+    if (val === 0) return;
+    switch (c.space) {
+      case SPACE_PARAM:
+        p.laneContrib[j] = p.laneContrib[j]! + val;
+        break;
+      case SPACE_NORM:
+        p.laneNorm[j] = p.laneNorm[j]! + val;
+        break;
+      case SPACE_LIN:
+        p.laneLin[j] = p.laneLin[j]! + val;
+        break;
+      case SPACE_OCT:
+        p.laneOct[j] = p.laneOct[j]! + val;
+        break;
+    }
+  }
+
   #write(c: Conn, active = 1): void {
+    if (c.scoped) {
+      // Fading out (dying): keep writing the last per-lane values with the fade gain.
+      const L = Math.min(c.target.params.lanes, 32);
+      for (let l = 0; l < L; l++) if (c.mask[l]) this.#writeLane(c, l, c.laneY[l]!, active);
+      return;
+    }
     const g = c.gain * active;
     const p = c.target.params;
     const i = c.paramIndex;

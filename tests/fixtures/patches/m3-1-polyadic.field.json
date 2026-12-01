@@ -1,11 +1,11 @@
 {
   "format": "atelier-field/patch",
-  "schemaVersion": 2,
-  "id": "patch_1b0642c4",
+  "schemaVersion": 3,
+  "id": "patch_c4009211",
   "name": "M3 test 1: polyadic (one modulator, five destinations)",
-  "createdAt": 1796096665514,
-  "modifiedAt": 1796096665522,
-  "appVersion": "0.7.0",
+  "createdAt": 1796104672452,
+  "modifiedAt": 1796104672457,
+  "appVersion": "0.8.0",
   "audio": {
     "channels": 2,
     "inputMap": {
@@ -17,12 +17,14 @@
       "kind": "auto",
       "expansion": "duplicate",
       "reduction": "fold"
-    }
+    },
+    "outputs": null,
+    "labels": []
   },
   "graph": {
     "modules": [
       {
-        "id": "agitation_91f362ca",
+        "id": "agitation_f0973ac3",
         "type": "agitation",
         "version": 1,
         "name": "Agitation",
@@ -44,7 +46,7 @@
         "state": null,
         "assets": {},
         "snapshots": [],
-        "seed": 128182256
+        "seed": 4023182687
       },
       {
         "id": "gen-1",
@@ -222,8 +224,8 @@
     ],
     "modulation": [
       {
-        "id": "m:agitation_91f362ca>gen-1.component[0].freq",
-        "sourceId": "agitation_91f362ca",
+        "id": "m:agitation_f0973ac3>gen-1.component[0].freq",
+        "sourceId": "agitation_f0973ac3",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -243,13 +245,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1416896062,
+        "lanes": null,
+        "seed": 1970428681,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_91f362ca>gen-1.spread",
-        "sourceId": "agitation_91f362ca",
+        "id": "m:agitation_f0973ac3>gen-1.spread",
+        "sourceId": "agitation_f0973ac3",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -269,13 +272,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 1229045126,
+        "lanes": null,
+        "seed": 1787807287,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_91f362ca>gen-1.detune",
-        "sourceId": "agitation_91f362ca",
+        "id": "m:agitation_f0973ac3>gen-1.detune",
+        "sourceId": "agitation_f0973ac3",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gen-1",
@@ -295,13 +299,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 2833056628,
+        "lanes": null,
+        "seed": 1019486317,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_91f362ca>gain-1.balance",
-        "sourceId": "agitation_91f362ca",
+        "id": "m:agitation_f0973ac3>gain-1.balance",
+        "sourceId": "agitation_f0973ac3",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -321,13 +326,14 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3108474440,
+        "lanes": null,
+        "seed": 526868161,
         "phase": 0,
         "rateScale": 1
       },
       {
-        "id": "m:agitation_91f362ca>gain-1.gain",
-        "sourceId": "agitation_91f362ca",
+        "id": "m:agitation_f0973ac3>gain-1.gain",
+        "sourceId": "agitation_f0973ac3",
         "sourceOutput": 0,
         "target": {
           "moduleId": "gain-1",
@@ -347,7 +353,8 @@
         "rangeMax": null,
         "smoothingMs": 0,
         "perChannel": false,
-        "seed": 3325880503,
+        "lanes": null,
+        "seed": 2041192956,
         "phase": 0,
         "rateScale": 1
       }
@@ -360,7 +367,7 @@
     "revision": 0
   },
   "random": {
-    "masterSeed": 2210706638,
+    "masterSeed": 3001352272,
     "reproducible": true,
     "lastSeed": null,
     "intensity": 0.5,

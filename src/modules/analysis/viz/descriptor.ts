@@ -10,7 +10,7 @@ import type { ModuleDescriptor } from '../../../types/modules.ts';
 import { booleanParam, continuousParam, enumParam, frequencyParam } from '../../../core/parameters/spec.ts';
 import { randomizeNothing } from '../../strategies/randomize.ts';
 
-export const VIZ_CHANNELS = ['all', 'sum', 'side', '1', '2', '3', '4', '5', '6', '7', '8'] as const;
+export const VIZ_CHANNELS = ['all', 'sum', 'side', ...Array.from({ length: 32 }, (_, i) => String(i + 1))] as const;
 export const VIZ_VIEWS = ['scope', 'waveform', 'spectrum', 'spectrogram', 'meters'] as const;
 export const VIZ_SCOPE_POINTS = 512;
 export const VIZ_SPEC_BINS = 256;

@@ -25,6 +25,8 @@ export type EngineCommand =
   /** Nominal value change: the fast path for knob drags, with no graph rebuild. */
   | { type: 'param/set'; module: number; param: number; value: number; revision: number }
   /** Batched nominal changes (snapshot recall, randomise). */
+  /** Per-channel offsets (normalised −1..1, one per lane) for one parameter; null clears them. */
+  | { type: 'param/lanes'; module: number; param: number; offsets: number[] | null; revision: number }
   | { type: 'param/set-many'; module: number; params: Int32Array; values: Float64Array; revision: number }
   /** Edit one modulation connection's settings without recompiling the graph. */
   | { type: 'mod/update'; id: ModConnectionId; connection: ModConnection; revision: number }
@@ -46,6 +48,8 @@ export type EngineCommand =
   | { type: 'morph/cancel'; morphId: number }
   | { type: 'output/config'; gainDb: number; mute: boolean; limiter: LimiterConfig; dcBlock: boolean }
   /** Immediate: zeroes the output within one quantum and clears every feedback path and delay line. */
+  /** Use the first `count` lanes of the node's output (≤ its width); the rest stay silent. */
+  | { type: 'output/channels'; count: number }
   | { type: 'output/panic' }
   /** Leave panic: kernels have already been reset; output fades back in. */
   | { type: 'output/panic-release'; fadeMs: number }

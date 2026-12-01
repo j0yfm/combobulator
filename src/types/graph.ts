@@ -70,6 +70,8 @@ export interface ModuleSnapshot {
   modulation: ModConnection[];
   /** Audio files bound to the module at capture time (Play's file). Absent in snapshots made before schema 2. */
   assets?: Record<string, AssetBinding | null>;
+  /** Per-channel offsets at capture time (M6). */
+  lanes?: Record<string, number[]>;
   extra?: JsonObject;
 }
 
@@ -89,6 +91,12 @@ export interface ModuleInstance {
   state: JsonValue | null;
   assets: Record<string, AssetBinding | null>;
   snapshots: ModuleSnapshot[];
+  /**
+   * Per-channel parameter offsets (M6): parameter ID → one value per channel, in
+   * normalised units (−1..1) added to the shared value. Only parameters the
+   * module's kernel reads per channel (descriptor.channelParams). Absent = none.
+   */
+  lanes?: Record<string, number[]>;
   /** Per-instance seed; derived from the patch seed on creation and editable for reproducibility. */
   seed: Seed;
   /** Fields from a newer app version, preserved verbatim on load and save. */
@@ -136,6 +144,8 @@ export interface CompiledModule {
   /** Asset slot → index into the runtime asset table, or −1. */
   assetIndices: Record<string, number>;
   seed: Seed;
+  /** Per-channel offsets by layout index (M6). */
+  lanes: Array<{ param: number; offsets: number[] }>;
 }
 
 export interface CompiledEdge {

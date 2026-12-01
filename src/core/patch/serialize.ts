@@ -28,6 +28,7 @@ import { validateAudioGraph } from '../graph/validate.ts';
 import { sanitizeValue } from '../parameters/mapping.ts';
 import { emptyPatch } from './document.ts';
 import { DEFAULT_MAP } from '../channels/map.ts';
+import type { ChannelMapSpec } from '../../types/channels.ts';
 
 export class PatchParseError extends Error {}
 
@@ -51,6 +52,11 @@ const migrations: Record<number, (raw: JsonObject) => JsonObject> = {
       random: { lastSeed: null, intensity: 0.5, locked: {}, skipModules: [], modulation: { vary: true, add: 0 }, ...random },
       settings: { morphCurve: 'smooth', morphMode: 'once', ...settings },
     };
+  },
+  // 2 → 3 (M6): hardware output count and channel labels; per-module channel offsets are optional.
+  2: (raw) => {
+    const audio = isObj(raw['audio']) ? raw['audio'] : {};
+    return { ...raw, schemaVersion: 3, audio: { outputs: null, labels: [], ...audio } };
   },
 };
 
@@ -194,6 +200,10 @@ function parseModuleSnapshots(raw: unknown, desc: ModuleDescriptor, moduleName: 
     };
     if (isObj(s['assets'])) snap.assets = s['assets'] as unknown as NonNullable<ModuleSnapshot['assets']>;
     const ex: JsonObject = isObj(s['extra']) ? { ...s['extra'] } : {};
+    const unknownLanes: JsonObject = {};
+    const snapLanes = parseLanes(s['lanes'], desc, layout, unknownLanes);
+    if (snapLanes) snap.lanes = snapLanes;
+    if (Object.keys(unknownLanes).length) ex['unknownLanes'] = unknownLanes;
     if (Object.keys(unknownParams).length) ex['unknownParams'] = unknownParams;
     if (Object.keys(ex).length) snap.extra = ex;
     out.push(snap);
@@ -253,8 +263,10 @@ export function parsePatch(input: string | unknown, registry: DescriptorRegistry
     appVersion: str(obj['appVersion'], 'unknown'),
     audio: {
       channels: Math.max(1, Math.min(32, Math.round(num(audioRaw['channels'], 2)))),
-      inputMap: (isObj(audioRaw['inputMap']) ? audioRaw['inputMap'] : DEFAULT_MAP) as PatchDocument['audio']['inputMap'],
-      outputMap: (isObj(audioRaw['outputMap']) ? audioRaw['outputMap'] : DEFAULT_MAP) as PatchDocument['audio']['outputMap'],
+      inputMap: sanitizeChannelMap(audioRaw['inputMap'], warnings, 'input'),
+      outputMap: sanitizeChannelMap(audioRaw['outputMap'], warnings, 'output'),
+      outputs: typeof audioRaw['outputs'] === 'number' && Number.isFinite(audioRaw['outputs']) ? Math.max(1, Math.min(32, Math.round(audioRaw['outputs']))) : null,
+      labels: Array.isArray(audioRaw['labels']) ? (audioRaw['labels'] as unknown[]).slice(0, 32).map((l) => (typeof l === 'string' ? l.slice(0, 24) : '')) : [],
     },
     graph,
     snapshots: parseSnapshots(obj['snapshots'], registry, warnings),
@@ -338,7 +350,14 @@ function restoreGraph(raw: JsonObject, registry: DescriptorRegistry, warnings: s
       snapshots: parseModuleSnapshots(m['snapshots'], desc, str(m['name'], id), warnings, setAsideSnaps),
       seed: num(m['seed'], hashSeed(id)) >>> 0,
     };
+    const unknownLanes: JsonObject = {};
+    const lanes = parseLanes(m['lanes'], desc, layout, unknownLanes);
+    if (lanes) inst.lanes = lanes;
     const ex: JsonObject = isObj(m['extra']) ? { ...m['extra'] } : {};
+    if (Object.keys(unknownLanes).length) {
+      ex['unknownLanes'] = unknownLanes;
+      warnings.push(`${str(m['name'], id)}: per-channel values for parameters this version doesn't vary per channel were set aside.`);
+    }
     if (Object.keys(unknownParams).length) ex['unknownParams'] = unknownParams;
     if (setAsideSnaps.length) ex['unsupportedSnapshots'] = [...(Array.isArray(ex['unsupportedSnapshots']) ? ex['unsupportedSnapshots'] : []), ...setAsideSnaps];
     if (Object.keys(ex).length) inst.extra = ex;
@@ -415,4 +434,46 @@ function findOffendingEdge(graph: PatchGraph, registry: DescriptorRegistry): num
     if (validateAudioGraph(without, registry).ok) return i;
   }
   return graph.audio.length - 1;
+}
+
+/** Channel maps: rules or a matrix; anything malformed falls back to the default rule, with a warning. */
+function sanitizeChannelMap(raw: unknown, warnings: string[], which: string): ChannelMapSpec {
+  if (raw === undefined || raw === null) return DEFAULT_MAP;
+  if (isObj(raw) && raw['kind'] === 'auto') {
+    return {
+      kind: 'auto',
+      expansion: oneOf(raw['expansion'], ['duplicate', 'distribute', 'direct'] as const, 'duplicate'),
+      reduction: oneOf(raw['reduction'], ['fold', 'average', 'sum'] as const, 'fold'),
+    };
+  }
+  if (isObj(raw) && raw['kind'] === 'matrix' && isObj(raw['matrix']) && Array.isArray(raw['matrix']['gains'])) {
+    const mx = raw['matrix'];
+    const rows = (mx['gains'] as unknown[]).slice(0, 32).map((r) => (Array.isArray(r) ? r.slice(0, 32).map((g) => (typeof g === 'number' && Number.isFinite(g) ? Math.max(-4, Math.min(4, g)) : 0)) : []));
+    return {
+      kind: 'matrix',
+      matrix: {
+        sourceChannels: Math.max(1, Math.min(32, Math.round(num(mx['sourceChannels'], rows[0]?.length ?? 1)))),
+        destChannels: Math.max(1, Math.min(32, Math.round(num(mx['destChannels'], rows.length)))),
+        gains: rows,
+      },
+    };
+  }
+  warnings.push(`The ${which} channel map was not understood and was reset to the default rule.`);
+  return DEFAULT_MAP;
+}
+
+/** Per-channel offsets: only parameters the module varies per channel; values clamped to −1..1. */
+function parseLanes(raw: unknown, desc: ModuleDescriptor, layout: { indexOf: Record<string, number> }, setAside: JsonObject): Record<string, number[]> | undefined {
+  if (!isObj(raw)) return undefined;
+  const out: Record<string, number[]> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!Array.isArray(v)) continue;
+    if (layout.indexOf[k] === undefined || !desc.channelParams?.(k)) {
+      setAside[k] = v;
+      continue;
+    }
+    const arr = v.slice(0, 32).map((x) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(-1, Math.min(1, x)) : 0));
+    if (arr.some((x) => x !== 0)) out[k] = arr;
+  }
+  return Object.keys(out).length ? out : undefined;
 }

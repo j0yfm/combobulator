@@ -119,17 +119,11 @@ export class CombKernel implements DspKernel {
     const relation = p.value(P_RELATION) | 0;
     const interval = p.value(P_INTERVAL);
     const stretch = p.value(P_STRETCH);
-    const t60 = p.value(P_DECAY) / 1000;
     const pol = (p.value(P_POLARITY) | 0) === 1 ? -1 : 1;
-    const damp = 1 - Math.exp((-2 * Math.PI * Math.min(p.value(P_DAMPING), 0.45 * sr)) / sr);
-    const structure = p.value(P_STRUCTURE);
     const spread = p.value(P_SPREAD);
     const distribute = p.value(P_DISTRIBUTE);
     const tilt = p.value(P_TILT);
     const drive = Math.pow(10, p.value(P_DRIVE) / 20);
-    const mix = p.value(P_MIX);
-    const freqBuf = p.buffer(P_FREQ);
-    const gainBuf = p.buffer(P_GAIN);
 
     // Per-quantum voice tables: ratios (unison voices detuned by Spread), gains, pan.
     let gSum = 0;
@@ -157,6 +151,13 @@ export class CombKernel implements DspKernel {
       const x = inp.data[l % Math.max(1, inp.channels)]!;
       const o = out.data[l]!;
       const det = this.#laneDetune[l]!;
+      // Per-channel values (M6): equal to the shared ones unless the channel has an offset or its own modulation.
+      const freqBuf = p.buffer(P_FREQ, l);
+      const gainBuf = p.buffer(P_GAIN, l);
+      const t60 = p.laneValue(P_DECAY, l) / 1000;
+      const damp = 1 - Math.exp((-2 * Math.PI * Math.min(p.laneValue(P_DAMPING, l), 0.45 * sr)) / sr);
+      const structure = p.laneValue(P_STRUCTURE, l);
+      const mix = p.laneValue(P_MIX, l);
       for (let i = 0; i < frames; i++) {
         const w = lane.w;
         const xi = x[i]! * drive;

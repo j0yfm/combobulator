@@ -93,6 +93,7 @@ export function compileGraph(
       state: m.state,
       assetIndices,
       seed: m.seed >>> 0,
+      lanes: compileLanes(m.lanes, layout, desc),
     });
   }
 
@@ -147,4 +148,16 @@ export function compileGraph(
     modConnections,
   };
   return { plan, index: { revision, moduleIndex, layouts, modIndex } };
+}
+
+/** Per-channel offsets → layout indices; only parameters the kernel reads per channel. */
+function compileLanes(lanes: Record<string, number[]> | undefined, layout: { indexOf: Record<string, number> }, desc: { channelParams?(id: string): boolean }): Array<{ param: number; offsets: number[] }> {
+  const out: Array<{ param: number; offsets: number[] }> = [];
+  if (!lanes || !desc.channelParams) return out;
+  for (const [id, offs] of Object.entries(lanes)) {
+    const i = layout.indexOf[id];
+    if (i === undefined || !desc.channelParams(id) || !offs.some((v) => v !== 0)) continue;
+    out.push({ param: i, offsets: offs.slice(0, 32) });
+  }
+  return out;
 }

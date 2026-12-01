@@ -172,7 +172,8 @@ export class EngineRuntime {
   #now: (() => number) | undefined;
 
   #channels = 2; // engine bus width N
-  #hwOut: number; // M
+  #hwOut: number; // M: lanes in use
+  #hwUse = 32; // requested number of output lanes (clamped to the node's width)
   #revision = 0;
   #currentFrame = 0;
 
@@ -326,6 +327,12 @@ export class EngineRuntime {
         this.#planModules[msg.module]?.params.setNominal(msg.param, msg.value);
         return;
       }
+      case 'param/lanes': {
+        if (msg.revision !== this.#revision) return;
+        const m = this.#planModules[msg.module];
+        if (m && m.params.laneCapable[msg.param] === 1) m.params.setLaneOffsets(msg.param, msg.offsets);
+        return;
+      }
       case 'param/set-many': {
         if (msg.revision !== this.#revision) return;
         const m = this.#planModules[msg.module];
@@ -349,6 +356,9 @@ export class EngineRuntime {
         this.#planModules[msg.module]?.events.push('trigger', -1, 0, msg.value);
         return;
       }
+      case 'output/channels':
+        this.#hwUse = Math.max(1, Math.min(32, msg.count | 0));
+        return;
       case 'output/config':
         this.#masterGain.set(Math.pow(10, msg.gainDb / 20), this.#ms(20));
         this.#mute.set(msg.mute ? 0 : 1, this.#ms(10));
@@ -511,6 +521,7 @@ export class EngineRuntime {
       } else {
         m = this.#createModule(cm, desc);
       }
+      this.#applyLanes(m.params, cm, desc);
       m.rank = rank;
       m.bypass.set(cm.bypass ? 1 : 0, m.bypass.value === (cm.bypass ? 1 : 0) ? 0 : this.#ms(BYPASS_FADE_MS));
       m.events.stampIndex = rank;
@@ -583,6 +594,20 @@ export class EngineRuntime {
       m.assetIdx[slot.id] = idx;
       this.#guard(m, () => m.kernel.attachAsset?.(slot.id, this.#assets.get(idx) ?? null));
     }
+  }
+
+  /** Bus width, per-channel capability and offsets for one module's parameters. */
+  #applyLanes(params: ModuleParams, cm: CompiledModule, desc: ModuleDescriptor): void {
+    params.lanes = this.#channels;
+    const specs = params.layout.specs;
+    for (let i = 0; i < specs.length; i++) params.laneCapable[i] = desc.channelParams?.(specs[i]!.id) ? 1 : 0;
+    const set = new Set<number>();
+    for (const l of cm.lanes ?? []) {
+      if (params.laneCapable[l.param] !== 1) continue;
+      params.setLaneOffsets(l.param, l.offsets);
+      set.add(l.param);
+    }
+    for (let i = 0; i < specs.length; i++) if (!set.has(i) && params.laneSlotOf[i]! >= 0) params.setLaneOffsets(i, null);
   }
 
   #createModule(cm: CompiledModule, desc: ModuleDescriptor): RtModule {
@@ -833,9 +858,11 @@ export class EngineRuntime {
   }
 
   #outputStage(hwOut: Float32Array[], frames: number): void {
-    const M = hwOut.length;
+    const width = hwOut.length;
+    const M = Math.max(1, Math.min(width, this.#hwUse));
+    for (let c = M; c < width; c++) hwOut[c]!.fill(0, 0, frames); // unused node lanes stay silent
     if (M !== this.#hwOut) {
-      // The node's output width changed underneath us (rare). Reallocate.
+      // The number of output lanes in use changed (output/channels) or the node is narrower. Reallocate.
       this.#hwOut = Math.max(1, M);
       this.#outputMatrix = resolveChannelMatrix(this.#outputMapSpec, this.#channels, this.#hwOut);
       this.#hwBuffers = makeBus(this.#hwOut, this.maxFrames).data;

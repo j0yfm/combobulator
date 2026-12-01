@@ -18,10 +18,24 @@
  * doesn't chatter.
  *
  * update() runs once per quantum and is allocation-free.
+ *
+ * Per-channel layer (M6). A parameter can differ per lane (channel):
+ *   laneOffset  static offsets set by the user, in normalised units (−1..1)
+ *   lane accumulators  modulation from channel-scoped connections (selected
+ *               lanes, or an independent instance per lane)
+ * For each lane the modulated value is recomputed with the lane's additions,
+ * and its difference from the shared modulated value (in log2 for octave-domain
+ * parameters, otherwise physical units) is smoothed over ~8 ms and applied on
+ * top of the shared effective value. Kernels read it with laneValue(i, lane) or
+ * buffer(i, lane) (interpolated across the quantum). Lane slots are allocated
+ * only for parameters that use them, outside the audio callback.
  */
 import type { ParamLayout, ParamReader, ParamSpec } from '../../types/parameters.ts';
 import { fromDomain, isDiscrete, sanitizeValue, toDomain } from '../../core/parameters/mapping.ts';
 import { computeModulatedAcc } from '../../core/modulation/math.ts';
+
+/** Lanes per slot (the engine's maximum bus width). */
+export const MAX_LANES = 32;
 
 const SMOOTH_NONE = 0;
 const SMOOTH_LINEAR = 1;
@@ -42,6 +56,31 @@ export class ModuleParams implements ParamReader {
   readonly modTargeted: Uint8Array;
   readonly modulated: Float64Array;
   readonly effective: Float64Array;
+
+  /** Active lanes (the bus width); set by the runtime. */
+  lanes = 1;
+  /** 1 where the module's kernel reads the parameter per lane (descriptor.channelParams); set by the runtime. */
+  laneCapable: Uint8Array;
+  /** Per-parameter lane slot (−1 = shared value only). Lane accumulators are indexed slot × 32 + lane. */
+  laneSlotOf: Int16Array;
+  laneContrib = new Float64Array(0);
+  laneNorm = new Float64Array(0);
+  laneLin = new Float64Array(0);
+  laneOct = new Float64Array(0);
+  laneAbsSum = new Float64Array(0);
+  laneAbsW = new Float64Array(0);
+  #laneParam: number[] = [];
+  #laneOffset = new Float64Array(0);
+  #laneDelta = new Float64Array(0);
+  #lanePrev = new Float64Array(0);
+  #laneModTargeted = new Uint8Array(0);
+  #laneLog = new Uint8Array(0);
+  #laneActive = new Uint8Array(0);
+  #laneBuffers: Float32Array[][] = [];
+  #laneStamp = new Int32Array(0);
+  #quantum = 0;
+  #frames = 0;
+  #maxFrames: number;
 
   #specs: readonly ParamSpec[];
   #sampleRate: number;
@@ -66,7 +105,10 @@ export class ModuleParams implements ParamReader {
     this.#specs = layout.specs;
     this.count = layout.specs.length;
     this.#sampleRate = sampleRate;
+    this.#maxFrames = maxFrames;
     const n = this.count;
+    this.laneSlotOf = new Int16Array(n).fill(-1);
+    this.laneCapable = new Uint8Array(n);
     this.nominal = new Float64Array(n);
     this.contrib = new Float64Array(n);
     this.accNorm = new Float64Array(n);
@@ -125,11 +167,150 @@ export class ModuleParams implements ParamReader {
       this.effective[i] = sanitizeValue(this.#specs[i]!, prev.effective[j]!);
       this.#current[i] = this.#toSmoothSpace(i, this.effective[i]!);
       this.#settled[i] = 0;
+      const ps = prev.laneSlotOf[j]!;
+      if (ps >= 0) {
+        const offs = prev.laneOffsets(j);
+        if (offs) this.setLaneOffsets(i, offs);
+      }
+    }
+    this.lanes = prev.lanes;
+  }
+
+  /* ---------------- per-channel layer (allocation happens here, never in update) ---------------- */
+
+  /** Slot for parameter i, allocated if needed. */
+  laneSlot(i: number): number {
+    const have = this.laneSlotOf[i]!;
+    if (have >= 0) return have;
+    const slot = this.#laneParam.length;
+    this.#laneParam.push(i);
+    const grow = <T extends Float64Array | Uint8Array | Int32Array>(a: T, per: number): T => {
+      const b = new (a.constructor as new (n: number) => T)((slot + 1) * per);
+      b.set(a);
+      return b;
+    };
+    this.laneContrib = grow(this.laneContrib, MAX_LANES);
+    this.laneNorm = grow(this.laneNorm, MAX_LANES);
+    this.laneLin = grow(this.laneLin, MAX_LANES);
+    this.laneOct = grow(this.laneOct, MAX_LANES);
+    this.laneAbsSum = grow(this.laneAbsSum, MAX_LANES);
+    this.laneAbsW = grow(this.laneAbsW, MAX_LANES);
+    this.#laneOffset = grow(this.#laneOffset, MAX_LANES);
+    this.#laneDelta = grow(this.#laneDelta, MAX_LANES);
+    this.#lanePrev = grow(this.#lanePrev, MAX_LANES);
+    this.#laneStamp = grow(this.#laneStamp, MAX_LANES);
+    this.#laneModTargeted = grow(this.#laneModTargeted, 1);
+    this.#laneActive = grow(this.#laneActive, 1);
+    this.#laneLog = grow(this.#laneLog, 1);
+    const spec = this.#specs[i]!;
+    this.#laneLog[slot] = spec.modulation.domain === 'octaves' && spec.min > 0 ? 1 : 0;
+    this.#laneBuffers.push(Array.from({ length: MAX_LANES }, () => new Float32Array(this.#maxFrames)));
+    this.laneSlotOf[i] = slot;
+    return slot;
+  }
+
+  /** Static per-lane offsets (normalised, −1..1) for parameter i; null clears them. */
+  setLaneOffsets(i: number, offsets: ArrayLike<number> | null): void {
+    if (i < 0 || i >= this.count) return;
+    if (!offsets) {
+      const s = this.laneSlotOf[i]!;
+      if (s >= 0) this.#laneOffset.fill(0, s * MAX_LANES, (s + 1) * MAX_LANES);
+      this.#refreshActive();
+      return;
+    }
+    const s = this.laneSlot(i);
+    for (let l = 0; l < MAX_LANES; l++) {
+      const v = offsets[l] ?? 0;
+      this.#laneOffset[s * MAX_LANES + l] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
+    }
+    this.#refreshActive();
+  }
+
+  laneOffsets(i: number): number[] | null {
+    const s = this.laneSlotOf[i]!;
+    if (s < 0) return null;
+    return Array.from(this.#laneOffset.subarray(s * MAX_LANES, (s + 1) * MAX_LANES));
+  }
+
+  /** Called by the modulation runtime at plan time: which parameters receive channel-scoped modulation. */
+  setLaneModTargets(indices: readonly number[]): void {
+    this.#laneModTargeted.fill(0);
+    for (const i of indices) {
+      const slot = this.laneSlot(i); // may grow (replace) the arrays: index after allocating
+      this.#laneModTargeted[slot] = 1;
+    }
+    this.#refreshActive();
+  }
+
+  #refreshActive(): void {
+    for (let s = 0; s < this.#laneParam.length; s++) {
+      let any = this.#laneModTargeted[s]!;
+      if (!any) for (let l = 0; l < MAX_LANES; l++) if (this.#laneOffset[s * MAX_LANES + l] !== 0) { any = 1; break; }
+      this.#laneActive[s] = any;
+      if (!any) {
+        this.#laneDelta.fill(0, s * MAX_LANES, (s + 1) * MAX_LANES);
+        this.#lanePrev.fill(0, s * MAX_LANES, (s + 1) * MAX_LANES);
+      }
     }
   }
 
+  /** True when parameter i currently differs per lane. */
+  isLaneActive(i: number): boolean {
+    const s = this.laneSlotOf[i]!;
+    return s >= 0 && this.#laneActive[s] === 1;
+  }
+
+  #laneSpace(slot: number, v: number): number {
+    return this.#laneLog[slot] ? Math.log2(Math.max(v, 1e-12)) : v;
+  }
+
+  #updateLanes(frames: number): void {
+    const S = this.#laneParam.length;
+    if (S === 0) return;
+    const k = 1 - Math.exp(-frames / (0.008 * this.#sampleRate));
+    const L = Math.min(this.lanes, MAX_LANES);
+    for (let s = 0; s < S; s++) {
+      if (this.#laneActive[s] === 0) continue;
+      const i = this.#laneParam[s]!;
+      const spec = this.#specs[i]!;
+      const base = this.#laneSpace(s, this.modulated[i]!);
+      const nom = this.nominal[i]!;
+      for (let l = 0; l < L; l++) {
+        const j = s * MAX_LANES + l;
+        const off = this.#laneOffset[j]!;
+        let target = 0;
+        if (off !== 0 || this.#laneModTargeted[s] === 1) {
+          const m = computeModulatedAcc(
+            spec,
+            nom,
+            this.contrib[i]! + this.laneContrib[j]!,
+            this.accNorm[i]! + this.laneNorm[j]! + off,
+            this.accLin[i]! + this.laneLin[j]!,
+            this.accOct[i]! + this.laneOct[j]!,
+            this.absSum[i]! + this.laneAbsSum[j]!,
+            this.absW[i]! + this.laneAbsW[j]!,
+          );
+          target = this.#laneSpace(s, m) - base;
+        }
+        const d = this.#laneDelta[j]!;
+        this.#lanePrev[j] = d;
+        this.#laneDelta[j] = this.#settledLanes ? d + (target - d) * k : target;
+      }
+    }
+    this.#settledLanes = true;
+  }
+  #settledLanes = false;
+
   /** Zero every modulation accumulator (start of the modulation pass). */
   clearModulation(): void {
+    if (this.laneContrib.length) {
+      this.laneContrib.fill(0);
+      this.laneNorm.fill(0);
+      this.laneLin.fill(0);
+      this.laneOct.fill(0);
+      this.laneAbsSum.fill(0);
+      this.laneAbsW.fill(0);
+    }
     this.contrib.fill(0);
     this.accNorm.fill(0);
     this.accLin.fill(0);
@@ -259,6 +440,9 @@ export class ModuleParams implements ParamReader {
       this.effective[i] = eff;
       this.#changed[i] = eff !== prevEff ? 1 : 0;
     }
+    this.#quantum++;
+    this.#frames = frames;
+    this.#updateLanes(frames);
   }
 
   #advance(i: number, kind: number, cur: number, tgt: number, n: number): number {
@@ -297,12 +481,52 @@ export class ModuleParams implements ParamReader {
     return this.effective[index] ?? 0;
   }
 
-  laneValue(index: number, _lane: number): number {
-    // Per-lane values arrive with the multichannel milestone (M6). Every lane shares the value until then.
-    return this.effective[index] ?? 0;
+  laneValue(index: number, lane: number): number {
+    const eff = this.effective[index] ?? 0;
+    const s = this.laneSlotOf[index] ?? -1;
+    if (s < 0 || this.#laneActive[s] === 0 || lane < 0 || lane >= MAX_LANES) return eff;
+    const d = this.#laneDelta[s * MAX_LANES + lane]!;
+    if (d === 0) return eff;
+    const spec = this.#specs[index]!;
+    const v = this.#laneLog[s] ? Math.pow(2, Math.log2(Math.max(eff, 1e-12)) + d) : eff + d;
+    return v < spec.min ? spec.min : v > spec.max ? spec.max : this.#discrete[index] ? Math.round(v) : v;
   }
 
-  buffer(index: number, _lane?: number): Float32Array {
+  buffer(index: number, lane?: number): Float32Array {
+    const base = this.#baseBuffer(index);
+    if (lane === undefined) return base;
+    const s = this.laneSlotOf[index] ?? -1;
+    if (s < 0 || this.#laneActive[s] === 0 || lane < 0 || lane >= MAX_LANES) return base;
+    const j = s * MAX_LANES + lane;
+    const d0 = this.#lanePrev[j]!;
+    const d1 = this.#laneDelta[j]!;
+    if (d0 === 0 && d1 === 0) return base;
+    const out = this.#laneBuffers[s]![lane]!;
+    if (this.#laneStamp[j] === this.#quantum) return out;
+    this.#laneStamp[j] = this.#quantum;
+    const spec = this.#specs[index]!;
+    const lo = spec.min;
+    const hi = spec.max;
+    const n = this.#frames || base.length;
+    const inv = 1 / n;
+    if (this.#laneLog[s]) {
+      const r0 = Math.pow(2, d0);
+      const dr = Math.pow(2, d1) - r0;
+      for (let k = 0; k < n; k++) {
+        const v = base[k]! * (r0 + dr * (k + 1) * inv);
+        out[k] = v < lo ? lo : v > hi ? hi : v;
+      }
+    } else {
+      const dd = d1 - d0;
+      for (let k = 0; k < n; k++) {
+        const v = base[k]! + d0 + dd * (k + 1) * inv;
+        out[k] = v < lo ? lo : v > hi ? hi : v;
+      }
+    }
+    return out;
+  }
+
+  #baseBuffer(index: number): Float32Array {
     const buf = this.#buffers[index]!;
     if (this.#audioRate[index] === 1) return buf; // filled by update()
     // Control-rate parameter requested as a buffer: fill lazily with the scalar.

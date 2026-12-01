@@ -87,6 +87,11 @@ export class TimeKernel implements DspKernel {
   #apLen: number[] = [];
   #dcX: Float64Array = new Float64Array(2);
   #dcY: Float64Array = new Float64Array(2);
+  // Per-channel values for this quantum (M6).
+  #lScale = new Float64Array(32);
+  #lMix = new Float64Array(32);
+  #lFb = new Float64Array(32);
+  #lGain: Float32Array[] = [];
   #fbPrev: Float64Array = new Float64Array(2); // last feedback value per lane (for cross-feed)
   // Per-tap smoothed lane gains
   #tapGain: Float64Array = new Float64Array(0); // [tap * lanes + lane]
@@ -163,11 +168,9 @@ export class TimeKernel implements DspKernel {
     const taps = this.#taps;
 
     // Per-quantum coefficients.
-    const fb = p.value(P_FEEDBACK);
     const drive = p.value(P_DRIVE);
     const diffuse = p.value(P_DIFFUSE);
     const cross = p.value(P_CROSS);
-    const mix = p.value(P_MIX);
     const tape = (p.value(P_MODE) | 0) === 0;
     const glideCoef = Math.exp(-1 / ((p.value(P_GLIDE) / 1000) * sr));
     const lpG = Math.tan((Math.PI * Math.min(p.value(P_HICUT), 0.45 * sr)) / sr);
@@ -178,7 +181,6 @@ export class TimeKernel implements DspKernel {
     const dcR = 1 - (2 * Math.PI * 5) / sr;
     const apGain = 0.6 * diffuse;
     const timeBuf = p.buffer(P_TIME);
-    const gainBuf = p.buffer(P_GAIN);
 
     // Tap lane-gain targets (level × equal-power position); smoothed per sample below.
     for (let k = 0; k < taps; k++) {
@@ -202,6 +204,13 @@ export class TimeKernel implements DspKernel {
     const lines = this.#lines;
     const mask = this.#mask;
     const maxD = this.#maxDelay;
+    const tShared = Math.max(1e-9, p.value(P_TIME));
+    for (let l = 0; l < N; l++) {
+      this.#lScale[l] = p.laneValue(P_TIME, l) / tShared;
+      this.#lMix[l] = p.laneValue(P_MIX, l);
+      this.#lFb[l] = p.laneValue(P_FEEDBACK, l);
+      this.#lGain[l] = p.buffer(P_GAIN, l);
+    }
     for (let i = 0; i < frames; i++) {
       // Delay time for this sample.
       let tNow: number;
@@ -220,11 +229,11 @@ export class TimeKernel implements DspKernel {
       }
       const wNew = wOld > 0 ? Math.sqrt(1 - wOld * wOld) : 1;
       const w = this.#w;
-      const og = gainBuf[i]! <= -60 ? 0 : Math.pow(10, gainBuf[i]! / 20);
 
       this.#sends.fill(0, 0, N);
       for (let l = 0; l < N; l++) {
         const buf = lines[l]!;
+        const lsc = this.#lScale[l]!;
         let wet = 0;
         let send = 0;
         for (let k = 0; k < taps; k++) {
@@ -235,15 +244,18 @@ export class TimeKernel implements DspKernel {
           const ratio = p.value(base + T_RATIO);
           const sendAmt = p.value(base + T_SEND);
           if (gc < 1e-6 && sendAmt === 0) continue;
-          const d = Math.min(maxD, Math.max(1, tNow * ratio));
+          const d = Math.min(maxD, Math.max(1, tNow * ratio * lsc));
           let s = readLine(buf, mask, w, d);
-          if (wOld > 0) s = s * wNew + readLine(buf, mask, w, Math.min(maxD, Math.max(1, this.#oldTime * ratio))) * wOld;
+          if (wOld > 0) s = s * wNew + readLine(buf, mask, w, Math.min(maxD, Math.max(1, this.#oldTime * ratio * lsc))) * wOld;
           wet += s * gc;
           // Taps that are switched off don't feed back either.
           if (gt > 0 || gc > 1e-6) send += s * sendAmt;
         }
         this.#sends[l] = send;
         const dry = inp.data[l % Math.max(1, inp.channels)]![i]!;
+        const gdb = this.#lGain[l]![i]!;
+        const og = gdb <= -60 ? 0 : Math.pow(10, gdb / 20);
+        const mix = this.#lMix[l]!;
         out.data[l]![i] = (dry * (1 - mix) + wet * mix) * og;
       }
 
@@ -280,7 +292,7 @@ export class TimeKernel implements DspKernel {
         const v = y * satK;
         const q = (v * v) / 2.25;
         const sat = v / Math.sqrt(Math.sqrt(1 + q * q)) / satK;
-        const fbSig = sat * fb;
+        const fbSig = sat * this.#lFb[l]!;
         const dry = inp.data[l % Math.max(1, inp.channels)]![i]!;
         let wv = dry + (fbSig === fbSig ? fbSig : 0);
         if (wv > 4) wv = 4;

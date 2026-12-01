@@ -249,10 +249,10 @@ export class GenKernel implements DspKernel {
     const hr0 = this.#headroom;
     const hr1 = hrTarget < hr0 ? hrTarget : hrTarget + (hr0 - hrTarget) * this.#hrCoef; // instant down, smooth up
     this.#headroom = hr1;
-    const gainBuf = p.buffer(P_GAIN);
     const hrStep = (hr1 - hr0) / frames;
     for (let l = 0; l < out.channels; l++) {
       const d = out.data[l]!;
+      const gainBuf = p.buffer(P_GAIN, l); // per-channel output gain (M6)
       let hr = hr0;
       for (let i = 0; i < frames; i++) {
         const db = gainBuf[i]!;

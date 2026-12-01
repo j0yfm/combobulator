@@ -18,6 +18,7 @@ import { BandKernel } from './processors/band/kernel.ts';
 import { PitchKernel } from './processors/pitch/kernel.ts';
 import { CombKernel } from './processors/comb/kernel.ts';
 import { VizKernel } from './analysis/viz/kernel.ts';
+import { ChannelsKernel } from './processors/channels/kernel.ts';
 
 const factories: Record<string, () => DspKernel> = {
   gen: () => new GenKernel(),
@@ -28,6 +29,7 @@ const factories: Record<string, () => DspKernel> = {
   pitch: () => new PitchKernel(),
   comb: () => new CombKernel(),
   viz: () => new VizKernel(),
+  channels: () => new ChannelsKernel(),
   'test-signal': () => new TestSignalKernel(),
 };
 

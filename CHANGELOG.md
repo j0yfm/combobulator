@@ -4,6 +4,22 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### 0.8.0 — 2026-12-01 — Milestone 6: configurable discrete multichannel
+#### Added
+- **Channels panel:** bus width (mono, stereo, quad, 6, 8, 16, 24, 32 or any 1–32), hardware outputs (auto or a number), bus → outputs and input → bus maps (rules with a plain-language summary, or an editable matrix; channels that reach nothing are named), channel labels and colours, live output activity.
+- **Per-channel parameter values** for the parameters each module processes per channel (Gen gain; Time time/feedback/mix/gain; Band shaping, shift, stretch, blur, mix, gain; Pitch transposition, shift, mix, gain; Comb tuning, decay, damping, structure, mix, gain): an editor on every card with one bar per channel and patterns (ramp, alternate, random, solo, invert).
+- **Channel-scoped modulation:** a connection can reach selected channels only, and can run an independent instance per channel (each channel its own random path, phase and timing).
+- **Channels module:** fold the bus to source channels, place them on output channels (ring with spread, duplicate, distribute, direct), rotate continuously (modulatable), per-channel gain; source × output grid and per-channel levels.
+- Viz isolates any channel 1–32 and shows up to 16 side by side.
+- Example patch `m6-eight-channel-field`; 32 new tests (326 total); a 31-check browser script that also renders the real engine at 1–32 channels.
+
+#### Changed
+- The worklet node is created as wide as the output device; the number of outputs in use is a runtime setting, so changing it (or the bus width) never rebuilds the node or interrupts sound.
+- Patch schema 3 (outputs, labels, per-channel offsets, connection channel selection); older files migrate.
+
+#### Fixed
+- Input and output channel maps stored in a patch were never sent to the engine (they are now validated on load and synced).
+
 ### 0.7.0 — 2026-11-30 — Milestone 5: patches, snapshots, randomisation, morphing
 #### Added
 - **Patch library** in IndexedDB: any number of named patches with description, tags and revision; version history (20 per patch; Save always keeps one, autosave one every 10 minutes); restore an earlier version; stored patches from older formats are upgraded on open, with the original kept.

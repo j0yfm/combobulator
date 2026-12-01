@@ -3,6 +3,7 @@
  * parameters. The grip is the drag handle for reordering (HTML5 drag and
  * drop); Alt+←/→ on a focused card does the same from the keyboard.
  */
+import { ChannelParams } from './ChannelParams.tsx';
 import { memo, useState } from 'react';
 import type { ModuleId } from '../../types/common.ts';
 import type { ModuleInstance } from '../../types/graph.ts';
@@ -197,6 +198,7 @@ export const ModuleCard = memo(function ModuleCard({ module, index, total }: { m
         />
         </ModuleIdContext.Provider>
       )}
+      {!module.collapsed && <ChannelParams module={module} desc={desc} layout={layout} channels={ws.doc.audio.channels} labels={ws.doc.audio.labels} setLaneOffsets={(mid, pid, o) => void ws.actions.setLaneOffsets(mid, pid, o)} />}
       <div className="card-move">
         <button type="button" className="icon" disabled={index === 0} title="Move left" aria-label={`Move ${module.name} left`} onClick={() => ws.actions.move(id, index - 1)}>
           ◂

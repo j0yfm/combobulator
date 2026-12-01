@@ -1,9 +1,30 @@
 # PROJECT_STATUS
 
-_Last updated: 2026-11-30, Milestone 5 (patches, snapshots, randomisation, morphing)._
+_Last updated: 2026-12-01, Milestone 6 (configurable discrete multichannel)._
 
 ## Current state
 **A working modular workspace with real audio.** You can insert Gen and Gain modules, edit every parameter live, connect outputs to inputs (by dragging or by click-then-click), remove connections, duplicate, reorder, bypass, collapse and rename modules, undo and redo everything, and the session survives a page reload. Patches export and import as JSON files. There's no modulation yet (Milestone 3), and the other processors come in M2 and M4.
+
+## Implemented in M6
+| Area | What exists | Where |
+|---|---|---|
+| Channel model | bus 1–32 (presets mono … 32, custom), labels, colours, outputs auto/explicit, schema 3 | `src/types/patch.ts`, `src/ui/channels.ts` |
+| Engine | node as wide as the device; `output/channels` selects outputs in use (no rebuild); maps validated and synced | `AudioEngine.ts`, `EngineRuntime.ts`, `EngineSync.ts` |
+| Mapping | bus → outputs and input → bus: rules or matrix, unrouted channels named; Channels module for in-graph fold/expand/place/rotate | `ChannelsPanel.tsx`, `modules/processors/channels/` |
+| Per-channel parameters | offsets (normalised) and per-channel modulation in `ModuleParams`; kernels read per lane (Gen, Time, Band, Pitch, Comb, Channels) | `ModuleParams.ts`, kernels, `descriptor.channelParams` |
+| Channel-specific modulation | channel selection and independent per-channel instances | `ModulationRuntime.ts`, `ModEditor.tsx` |
+| Channel UI | Channels panel, per-channel editor with patterns, connection channel chips, quick bus selector, N→M indicator | `ChannelsPanel.tsx`, `ChannelParams.tsx`, `TopBar.tsx` |
+| Visualisation | per-channel module meters, output activity, Channels grid + levels, Viz up to 16 side by side / any of 32 | |
+
+## Browser and hardware support (measured in this sandbox)
+| Configuration | Status |
+|---|---|
+| 1, 2, 4, 6, 8, 16, 24, 32 bus channels | **verified** in real time on stereo output (folded to 2) and **verified discrete** by rendering the real engine worklet into a Chromium OfflineAudioContext with that many outputs (each channel carries its own frequency) |
+| 33 or more channels | **not supported**: Chromium refuses more than 32 channels per node or context (`NotSupportedError`, measured); the engine caps at 32 |
+| More than 2 hardware outputs in real time | **not verified here**: this sandbox's output device reports `maxChannelCount = 2`. The code path (destination `channelCount`, discrete interpretation, `output/channels`) is unit-tested with a fake 8-output device. Needs a check on a multichannel interface. |
+| Hardware input above 2 channels | **not verified**: Chromium's `getUserMedia` usually delivers ≤ 2 channels; the input map handles whatever count arrives |
+| Firefox, Safari | **not tested** (Safari commonly reports 2 output channels) |
+| Load | 32-channel bus with Gen, Channels and Agitation: 12% engine load in the sandbox |
 
 ## Implemented in M5
 | Area | What exists | Where |
@@ -70,7 +91,8 @@ _Last updated: 2026-11-30, Milestone 5 (patches, snapshots, randomisation, morph
 | Controls | Fader (relative drag, Shift fine, wheel, keys, typed entry, double-click reset, bipolar fill), toggles, segmented and select enums; all metadata-driven | `src/ui/controls/` |
 
 ## Verified
-- `npm test`: **294/294** (unit 162, runtime 132) on Node 22.
+- `npm test`: **326/326** (unit 170, runtime 156) on Node 22.
+- **M6 in Chromium (sandbox build):** 31/31 checks: browser limits (maxChannelCount, 32 ok / 33 refused); the real worklet rendered offline at 1, 2, 4, 6, 8, 16, 24, 32 channels with a distinct frequency per channel; Channels panel (presets, outputs auto/explicit, map summary, matrix switch, unrouted warning, labels, activity); Channels module grid; per-channel editor (bars, ramp, drag); per-channel module meters; channel-scoped independent modulation; width changes while running (2 → 16 → 1 → 6 → 32 → 4); 32-channel real-time load; persistence after reload; an M5 stereo patch upgraded and playing; no console errors. All earlier browser suites pass.
 - **M5 in Chromium (sandbox build):** 42/42 checks (library start, autosave debounce and content, Ctrl+S revision, browser: description/tags, new, rename, open, duplicate, search, delete with confirm and Undo, history; module snapshot recall, locks hold under randomise, selected-parameter randomise; seeded patch randomise reproducible; patch snapshots, morph slider (linear mix, geometric decay), timed morph and progress, one undo step, ping-pong, Esc stops; structural morph with one graph change and no burst; everything survives a reload; audio bundle export and import into a fresh browser profile (file restored, Play shows it); JSON without audio reports the missing file; schema-1 file upgraded; no faults, no console errors), plus all earlier browser suites.
 - **M4 in Chromium (sandbox build):** 30/30 checks (insert all four from the library, audio through the chain, Band frames and drag, Pitch readout and mode controls, Comb voices, all five Viz displays, frame rate, Freeze, draw cost ~0.15 ms, no frames while collapsed, modulation of Band/Pitch/Comb, bypass, duplicate, remove, undo, restore after reload, CPU, no faults or console errors), plus all earlier browser suites.
 - **M3B in Chromium (sandbox build):** 18/18 modulator-view checks with the three example patches (Agitation scope stream, six distinct trajectories, seed note, Restart; macro fader drives output and every destination; Peak contour/scope, audio-triggered Peak follows the bursting Gen, Trig-in Peak fires, event-source list, Trigger button counted; no faults or console errors), plus all earlier browser checks.
@@ -107,6 +129,14 @@ Legend: ✗ not started · ◐ partial · ✓ done
 **Differences from the Reference (deliberate, M2A):** see DSP_NOTES §3 (Play) and §6 (Time) "As implemented". In short: Play's reverse is a crossfaded switch rather than a signed rate passing through zero; one peak resolution (2048 buckets) instead of three; no 6-point high-quality interpolation; files with more channels than the bus wrap (lane l reads file channel l mod F). Time has up to 8 taps (Reference: 16) whose times are ratios of one base time, sends 0–1 (not −1..1), one-pole low/high cut instead of a resonant multimode SVF, 2 allpasses instead of 4, and a fixed cross-feed to the neighbouring lane instead of a rotate amount.
 
 ## Known limitations
+- **Multichannel hardware is unverified in real time** (see the support table): only stereo output exists in the test environment.
+- **Per-channel values cover the listed parameters only.** Play's gain and the Gain module's output gain aren't varied per channel (Gain has per-channel trims and mutes; Channels has per-channel gain). Gen components are distributed by position rather than per-channel values.
+- **Time:** per-channel delay time scales the shared delay clock (tape glide and the jump crossfade are shared), so very different times per channel in jump mode move in small steps rather than crossfading.
+- **Per-channel modulation is control-rate** (every 2.7 ms, smoothed over 8 ms); very fast per-channel modulation is softened.
+- **Band** recomputes its gain curve per channel only when a curve parameter differs per channel, which costs more CPU then.
+- **Matrix maps** can leave a channel unrouted on purpose; the panel names it, but doesn't prevent it. Maps larger than 256 cells aren't drawn (the summary still applies).
+- **Labels are names only:** there are no speaker positions or layouts, by design.
+- The input → bus map is shown only while the audio input is on.
 - **Morph runs on the main thread** (ARCHITECTURE §26.6): about 60 steps a second, joined by the engine's parameter smoothing. A busy main thread or a hidden tab (timers throttled to ~1 Hz) makes it step coarsely; it never clicks, but a background-tab morph is audibly stepped. Structural differences switch once, at the midpoint, with a crossfade; modules that exist only on one side are not "half present" in between.
 - **Morph end A** is the state the morph starts from: choosing a snapshot as A doesn't change the sound until you move the slider or press play, which first moves the patch to A (like Recall) and then glides. Changing morph settings while a morph runs stops it.
 - **Module snapshots store the module's saved state** (Play's transport position etc. as in the patch), not a live capture of kernel internals such as delay-line contents or a running envelope.
@@ -133,7 +163,6 @@ Legend: ✗ not started · ◐ partial · ✓ done
 - **Wires on narrow screens:** hidden below 640 px wide, where the connections list is the routing view.
 - **Esc always panics,** including while a menu or the library is open (safety first). Click outside to close menus.
 - **No feedback-connection UI** yet: loops are refused with an explanation. The engine supports flagged feedback edges for later.
-- **Per-channel parameter values** (Gen components per lane, `laneValue`) wait for M6. Gain's per-channel controls are separate parameters today.
 - **CPU meter is coarse** (no `performance.now()` in Chromium's worklet scope).
 
 ## Milestone sequence
@@ -145,10 +174,10 @@ Legend: ✗ not started · ◐ partial · ✓ done
 | M3 | Polyadic modulation engine | done |
 | M3B | Modulation sources (Agitation, Control, Peak) | done |
 | M4 | Band, Pitch, Comb, Viz | done |
-| **M5** | Patch management, snapshots, randomisation, morphing | **done, awaiting review** |
+| M5 | Patch management, snapshots, randomisation, morphing | done |
+| **M6** | Configurable discrete multichannel | **done, awaiting review** |
 | next | (per the prompt sequence) | — |
 | M3 | Modulation engine (Agitation, Control, Peak) | — |
 | M4 | Band, Pitch, Comb, Viz | — |
-| M6 | Multichannel UI | engine and modules already support 1–32 channels |
 | M7 | Recording | — |
 | M8 | Polish and deployment | — |

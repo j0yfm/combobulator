@@ -12,6 +12,7 @@ import { BandView } from './processors/band/view.tsx';
 import { PitchView } from './processors/pitch/view.tsx';
 import { CombView } from './processors/comb/view.tsx';
 import { VizView } from './analysis/viz/view.tsx';
+import { ChannelsView } from './processors/channels/view.tsx';
 
 const views: Record<string, ModuleView> = {
   gen: GenView,
@@ -25,6 +26,7 @@ const views: Record<string, ModuleView> = {
   pitch: PitchView,
   comb: CombView,
   viz: VizView,
+  channels: ChannelsView,
 };
 
 export function viewFor(type: string): ModuleView {

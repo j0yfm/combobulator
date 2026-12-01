@@ -8,7 +8,7 @@ import { MiniOutputMeter } from '../visualization/MiniOutputMeter.tsx';
 import type { LibraryController } from '../../app/library.ts';
 import type { MorphController } from '../../app/morph.ts';
 
-export type SidePanel = 'patches' | 'states';
+export type SidePanel = 'patches' | 'states' | 'channels';
 
 const SAVE_LABEL = { loading: 'opening…', saved: 'saved', unsaved: 'unsaved', saving: 'saving…', error: 'not saved' } as const;
 
@@ -100,13 +100,16 @@ export function TopBar({
         <label className="tb-field" title="Engine bus width: discrete channels, no speaker layout assumed">
           ch
           <select value={doc.audio.channels} onChange={(e) => actions.setChannels(Number(e.target.value))} aria-label="Bus channels">
-            {[1, 2, 4, 6, 8, 16].map((n) => (
+            {[...new Set([1, 2, 4, 6, 8, 16, 24, 32, doc.audio.channels])].sort((a, b) => a - b).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
             ))}
           </select>
         </label>
+        <button type="button" className={`toggle${panel === 'channels' ? ' on' : ''}`} aria-pressed={panel === 'channels'} onClick={() => onPanel('channels')} data-testid="open-channels" title="Channels: bus width, outputs, mapping, labels and activity">
+          {doc.audio.channels}→{s.hardwareOutputChannels}
+        </button>
         <button
           type="button"
           className={`toggle${doc.settings.autoRoute ? ' on' : ''}`}

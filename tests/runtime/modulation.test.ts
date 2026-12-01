@@ -331,17 +331,21 @@ test('new connections fade in and removed ones fade out (no parameter jumps)', (
 
 test('live settings edits keep the instance state (the trajectory continues; only scaling changes)', () => {
   const p = buildPolyadicPatch();
+  // Two identical rigs (same patch, so the same seeds): halve the amount in one and compare at the same instant.
   const r = rig(p.doc);
+  const ref = rig(p.doc);
   r.quanta(Math.round(SEC));
+  ref.quanta(Math.round(SEC));
   const i = r.h.index!.modIndex!.get(p.conns[0]!)!;
-  const before = r.connValues()[i]!;
   const st = r.h.rt.modulation.instanceState(p.conns[0]!);
   // The connection was created at amount 0.25; halve it.
   r.update(p.conns[0]!, { amount: 0.125 });
   r.quanta(1);
+  ref.quanta(1);
   assert.equal(r.h.rt.modulation.instanceState(p.conns[0]!), st, 'same instance');
   const after = r.connValues()[i]!;
-  assert.ok(Math.abs(after - before * 0.5) < 0.01, `${before} → ${after}`);
+  const unchanged = ref.connValues()[i]!;
+  assert.ok(Math.abs(after - unchanged * 0.5) < 1e-6, `${unchanged} × 0.5 vs ${after}`);
 });
 
 test('bypassing a modulator fades its contributions to zero', () => {

@@ -44,7 +44,11 @@ const PARAMS = [
   enumParam({ id: 'window', label: 'Window', options: [...WINDOWS], default: 0, description: 'Analysis/synthesis window (all reconstruct exactly)' }),
 ];
 
+/** Parameters the kernel reads per channel (M6): per-channel offsets and channel-scoped modulation. */
+export const BAND_CHANNEL_PARAMS: ReadonlySet<string> = new Set(['freq', 'width', 'inGain', 'outGain', 'tilt', 'shift', 'stretch', 'blur', 'stripePhase', 'mix', 'gain']);
+
 export const bandDescriptor: ModuleDescriptor = {
+  channelParams: (id) => BAND_CHANNEL_PARAMS.has(id),
   type: 'band',
   version: 1,
   displayName: 'Band',

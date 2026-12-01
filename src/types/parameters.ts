@@ -159,6 +159,8 @@ export interface ParamReader {
   value(index: number): number;
   /** Effective value for a specific channel lane of a channel-variant parameter. */
   laneValue(index: number, lane: number): number;
+  /** True when parameter `index` currently differs per channel (M6). Optional for test readers. */
+  isLaneActive?(index: number): boolean;
   /** Per-sample effective values for an audio-rate parameter (length = frames). */
   buffer(index: number, lane?: number): Float32Array;
   /** True if the value differs from the previous quantum, so kernels can skip coefficient recomputation. */

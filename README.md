@@ -20,7 +20,7 @@ This is an original implementation inspired by the creative paradigm of modular 
 3. **Connect** by dragging from a port to another port (or click one, then the other). Click a wire and press Delete to remove it. **auto-route** keeps modules wired left to right; your own connections are kept alongside.
 4. Reorder with the ⠿ grip or ◂ ▸; ⏻ bypasses, ⧉ duplicates, × removes. Ctrl+Z / Ctrl+Shift+Z undo and redo everything.
 5. **Esc** is panic (instant silence). **?** lists every shortcut.
-6. Your patches are saved in the browser automatically. **Patches** opens the patch browser (new, open, duplicate, history, import, export as `.field.json` or as a `.field.zip` with the audio files); **States** holds snapshots, morphing and randomisation.
+6. Your patches are saved in the browser automatically. **Patches** opens the patch browser (new, open, duplicate, history, import, export as `.field.json` or as a `.field.zip` with the audio files); **States** holds snapshots, morphing and randomisation. The **N→M** button opens the Channels panel (bus width 1–32, outputs, channel maps and labels).
 
 _Planned:_ drag a modulator's handle onto any parameter (Milestone 3).
 5. Import audio by dropping a file on a Play module or using its **Load** button (WAV, FLAC, AIFF, plus anything else your browser decodes).

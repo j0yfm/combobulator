@@ -17,6 +17,51 @@ import { useFrame } from '../raf.ts';
 import { engine } from '../../app/engine.ts';
 import { useWorkspace } from '../workspace/WorkspaceContext.tsx';
 import type { ModUi } from './ModContext.ts';
+import { channelColor, channelLabel } from '../channels.ts';
+
+/**
+ * Channel scope of one connection (M6): which channels it reaches, and whether each
+ * channel gets its own independent instance (its own random trajectory, phase…).
+ * Shown only for destinations the module reads per channel, on a bus wider than 1.
+ */
+function ChannelScope({ c, set }: { c: ModConnection; set: (id: ModConnectionId, patch: ModSettingsPatch) => void }) {
+  const ws = useWorkspace();
+  const N = ws.doc.audio.channels;
+  const m = ws.doc.graph.modules.find((x) => x.id === c.target.moduleId);
+  const desc = m && ws.registry.get(m.type);
+  if (N < 2 || !desc?.channelParams?.(c.target.paramId)) return null;
+  const sel = new Set(c.lanes ?? []);
+  const all = c.lanes === null;
+  const toggle = (i: number) => {
+    const next = new Set(all ? Array.from({ length: N }, (_, k) => k) : sel);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    const list = [...next].sort((a, b) => a - b);
+    set(c.id, { lanes: list.length === 0 || list.length >= N ? null : list });
+  };
+  return (
+    <div className="ch-scope" data-testid="ch-scope">
+      <div className="sp-row">
+        <span className="dim">channels</span>
+        <button type="button" className={`toggle small${all ? ' on' : ''}`} onClick={() => set(c.id, { lanes: null })} title="Every channel">
+          all
+        </button>
+        {Array.from({ length: N }, (_, i) => {
+          const on = all || sel.has(i);
+          return (
+            <button key={i} type="button" className={`ch-chip${on ? ' on' : ''}`} style={on ? { background: channelColor(i) } : { borderColor: channelColor(i) }} aria-pressed={on} aria-label={`Channel ${channelLabel(ws.doc.audio.labels, i)}`} onClick={() => toggle(i)} data-testid="ch-chip">
+              {channelLabel(ws.doc.audio.labels, i).slice(0, 3)}
+            </button>
+          );
+        })}
+      </div>
+      <label className="sp-row" title="Each channel runs its own instance of the modulator (its own random path, phase and timing), so channels move independently">
+        <input type="checkbox" checked={c.perChannel} onChange={(e) => set(c.id, { perChannel: e.target.checked })} data-testid="ch-independent" />
+        <span>independent per channel</span>
+      </label>
+    </div>
+  );
+}
 
 const S = {
   amount: continuousParam({ id: 'amount', label: 'Amount', min: -1, max: 1, default: 0.5, precision: 2, display: 'percent', description: 'Depth of this connection (negative = opposite direction)' }),
@@ -260,6 +305,7 @@ function ConnRow(props: {
         {f(S.phase, c.phase, (v) => set(c.id, { phase: v }))}
         {f(S.rateScale, c.rateScale, (v) => set(c.id, { rateScale: v }))}
       </div>
+      <ChannelScope c={c} set={set} />
     </section>
   );
 }

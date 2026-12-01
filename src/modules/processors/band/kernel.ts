@@ -24,6 +24,8 @@ import { BAND_SPECTRUM_BINS, bandFftSize } from './descriptor.ts';
 
 const P = { freq: 0, width: 1, inGain: 2, outGain: 3, soft: 4, tilt: 5, shift: 6, stretch: 7, blur: 8, freeze: 9, gate: 10, gateMode: 11, stripes: 12, stripeDepth: 13, stripePhase: 14, drift: 15, diffuse: 16, mix: 17, gain: 18, window: 19 } as const;
 const TWO_PI = 2 * Math.PI;
+/** Parameters Band reads per channel (layout indices); matches BAND_CHANNEL_PARAMS in the descriptor. */
+const BAND_LANE_PARAMS = [P.freq, P.width, P.inGain, P.outGain, P.tilt, P.shift, P.stretch, P.blur, P.stripePhase, P.mix];
 
 function wrapPi(x: number): number {
   return x - TWO_PI * Math.round(x / TWO_PI);
@@ -67,6 +69,7 @@ export class BandKernel implements DspKernel {
   #n = 2048;
   #maxFrames = 128;
   #lanes: Lane[] = [];
+  #laneCurve = false;
   #window = 0;
   #rng = new Prng(1);
   #shape: BandShape = { freq: 1000, width: 2, inDb: 0, outDb: -24, soft: 0.5, tilt: 0, stripes: 0, stripeDepth: 0.8, stripePhase: 0 };
@@ -118,12 +121,22 @@ export class BandKernel implements DspKernel {
       this.#window = win;
       for (const l of this.#lanes) l.stft.setWindow(win);
     }
-    const mix = this.#p[P.mix]!;
-    const gainBuf = p.buffer(P.gain);
     const lanes = Math.min(out.channels, this.#lanes.length);
     const N = this.#n;
     for (let li = 0; li < lanes; li++) {
       const lane = this.#lanes[li]!;
+      // Per-channel values (M6): shared unless the channel has an offset or its own modulation.
+      if (li === 0) {
+        this.#laneCurve = false;
+        for (let k = 0; k < 6; k++) if (p.isLaneActive?.(BAND_LANE_PARAMS[k]!)) this.#laneCurve = true;
+        if (p.isLaneActive?.(P.stripePhase)) this.#laneCurve = true;
+      }
+      for (let k = 0; k < BAND_LANE_PARAMS.length; k++) {
+        const i = BAND_LANE_PARAMS[k]!;
+        this.#p[i] = p.laneValue(i, li);
+      }
+      const mix = this.#p[P.mix]!;
+      const gainBuf = p.buffer(P.gain, li);
       const x = inp.data[li % Math.max(1, inp.channels)]!;
       lane.stft.process(x, lane.wet, frames, (re, im) => this.#frame(lane, re, im, li === 0));
       // Dry path delayed by N (the STFT latency).
@@ -201,8 +214,8 @@ export class BandKernel implements DspKernel {
     const moving = freeze || Math.abs(stretch - 1) > 1e-6 || Math.abs(shiftBins) > 1e-6;
     if (moving) lane.pv.remap(lane.mag, freeze ? lane.heldPhase : lane.lastPhase, lane.freq, lane.outMag, lane.outPhase, stretch, shiftBins, expect);
 
-    // Gain curve (computed once per frame, on lane 0's call).
-    if (first) {
+    // Gain curve: once per frame on lane 0's call, or per lane when curve parameters differ per channel.
+    if (first || this.#laneCurve) {
       const s = this.#shape;
       s.freq = p[P.freq]!;
       s.width = p[P.width]!;
@@ -212,7 +225,7 @@ export class BandKernel implements DspKernel {
       s.tilt = p[P.tilt]!;
       s.stripes = p[P.stripes]!;
       s.stripeDepth = p[P.stripeDepth]!;
-      this.#driftPhase = (this.#driftPhase + (p[P.drift]! * hop) / sr) % 1;
+      if (first) this.#driftPhase = (this.#driftPhase + (p[P.drift]! * hop) / sr) % 1;
       s.stripePhase = p[P.stripePhase]! + this.#driftPhase;
       for (let k = 0; k < B; k++) this.#gains[k] = bandGain(k * binHz, s);
     }
